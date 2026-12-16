@@ -1,0 +1,867 @@
+import * as G from './game.js';
+import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
+import { setupUpdates } from './sw-register.js';
+
+const RELEASE = '1.0.0';
+const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
+const store = {
+  get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
+  set(k, v) { try { localStorage.setItem(KEY + k, v); return true; } catch { return false; } },
+  del(k) { try { localStorage.removeItem(KEY + k); } catch { /* Nothing to remove. */ } },
+};
+
+const C = {
+  paper: '#F4EEDD', ink: '#1E2A44', inkSoft: '#55607a', well: '#FBF8EF', mint: '#2BB59A',
+  mintDark: '#1E8F79', mintLight: '#5fd0b8', coral: '#FF4D5E', coralDark: '#c92b3b', coralLight: '#ffb3ba',
+  brick: '#8C8A80', brickDark: '#6b6a62', gold: '#F2B632', rule: 'rgba(70, 110, 180, 0.13)',
+};
+
+const $ = (sel) => document.querySelector(sel);
+const canvas = $('#board');
+const ctx = canvas.getContext('2d');
+const stage = $('#stage');
+const overlay = $('#overlay');
+const phraseList = $('#phrase');
+const menuDialog = $('#menu-dialog');
+const installDialog = $('#install-dialog');
+const pauseButton = $('#pause-button');
+const muteButton = $('#mute-button');
+const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
+
+let game = null;
+let mode = 'title'; // title | playing | paused | over
+let best = { score: 0, wallet: 1 };
+try { best = { ...best, ...JSON.parse(store.get('best') || '{}') }; } catch { /* Keep defaults. */ }
+
+// ---------- Layout ----------
+const L = { w: 0, h: 0, dpr: 1, cell: 30, wellX: 0, wellY: 0, railX: 0, railW: 0, hold: null, next: [] };
+
+function layout() {
+  const rect = stage.getBoundingClientRect();
+  L.w = rect.width;
+  L.h = rect.height;
+  L.dpr = Math.min(window.devicePixelRatio || 1, 3);
+  canvas.width = Math.round(L.w * L.dpr);
+  canvas.height = Math.round(L.h * L.dpr);
+  const gap = 0.45;
+  const rail = 2.5;
+  L.cell = Math.max(10, Math.min(44, Math.floor(Math.min((L.w - 8) / (G.COLS + gap + rail), (L.h - 6) / G.VISIBLE_ROWS))));
+  const c = L.cell;
+  const total = c * (G.COLS + gap + rail);
+  L.wellX = Math.round((L.w - total) / 2);
+  L.wellY = Math.round(Math.max(3, (L.h - c * G.VISIBLE_ROWS) / 2));
+  L.railX = L.wellX + c * (G.COLS + gap);
+  L.railW = c * rail;
+  const label = Math.max(14, c * 0.55);
+  L.label = label;
+  L.hold = { x: L.railX, y: L.wellY + label, w: L.railW, h: L.railW };
+  const nextTop = L.hold.y + L.hold.h + label + c * 0.5;
+  L.next = [0, 1].map((i) => ({ x: L.railX, y: nextTop + i * (L.railW * 0.85 + c * 0.25), w: L.railW, h: L.railW * 0.85 }));
+  render(performance.now());
+}
+new ResizeObserver(layout).observe(stage);
+
+// ---------- Drawing ----------
+function rr(x, y, w, h, r) {
+  ctx.beginPath();
+  if (ctx.roundRect) ctx.roundRect(x, y, w, h, r);
+  else ctx.rect(x, y, w, h);
+}
+
+function drawCell(x, y, s, kind, alpha = 1) {
+  const pad = Math.max(1, s * 0.07);
+  const r = s * 0.2;
+  const w = s - pad * 2;
+  ctx.globalAlpha = alpha;
+  const [base, dark, light] = kind === 'b' ? [C.coral, C.coralDark, C.coralLight]
+    : kind === 'x' ? [C.brick, C.brickDark, '#b3b1a6'] : [C.mint, C.mintDark, C.mintLight];
+  ctx.fillStyle = dark;
+  rr(x + pad, y + pad, w, w, r); ctx.fill();
+  ctx.fillStyle = base;
+  rr(x + pad, y + pad, w, w - Math.max(2, s * 0.1), r); ctx.fill();
+  if (s >= 14) {
+    ctx.fillStyle = light;
+    ctx.globalAlpha = alpha * 0.55;
+    rr(x + pad + s * 0.14, y + pad + s * 0.1, w * 0.4, s * 0.1, s * 0.05); ctx.fill();
+    ctx.globalAlpha = alpha;
+  }
+  const cx = x + s / 2;
+  const cy = y + s / 2;
+  if (kind === 'b') {
+    if (s >= 16) {
+      // A tiny hooded hacker.
+      ctx.fillStyle = C.ink;
+      ctx.beginPath();
+      ctx.arc(cx, cy, s * 0.27, Math.PI, 0);
+      ctx.lineTo(cx + s * 0.27, cy + s * 0.22);
+      ctx.lineTo(cx - s * 0.27, cy + s * 0.22);
+      ctx.closePath();
+      ctx.fill();
+      ctx.fillStyle = '#ffe3e6';
+      ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.03, s * 0.16, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
+      ctx.fillStyle = C.ink;
+      ctx.beginPath(); ctx.arc(cx - s * 0.065, cy + s * 0.02, s * 0.035, 0, Math.PI * 2); ctx.fill();
+      ctx.beginPath(); ctx.arc(cx + s * 0.065, cy + s * 0.02, s * 0.035, 0, Math.PI * 2); ctx.fill();
+    } else {
+      ctx.fillStyle = C.ink;
+      ctx.beginPath(); ctx.arc(cx, cy, s * 0.18, 0, Math.PI * 2); ctx.fill();
+    }
+  } else if (kind === 'x' && s >= 14) {
+    ctx.strokeStyle = C.brickDark;
+    ctx.lineWidth = Math.max(1, s * 0.06);
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.2, cy - s * 0.25); ctx.lineTo(cx, cy - s * 0.02);
+    ctx.lineTo(cx - s * 0.08, cy + s * 0.08); ctx.lineTo(cx + s * 0.18, cy + s * 0.26);
+    ctx.stroke();
+  }
+  ctx.globalAlpha = 1;
+}
+
+function drawLink(x, y, s, horizontal, color) {
+  const t = s * 0.26;
+  const pad = Math.max(1, s * 0.07);
+  ctx.fillStyle = color;
+  if (horizontal) rr(x + s - pad - 2, y + s / 2 - t / 2, pad * 2 + 4, t, t / 3);
+  else rr(x + s / 2 - t / 2, y + s - pad - 2, t, pad * 2 + 4, t / 3);
+  ctx.fill();
+}
+
+function drawChainLink(x, y, s) {
+  // A bold chain link joining two stacked bugs: the hacker's chain.
+  const cx = x + s / 2;
+  const cy = y + s;
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = Math.max(2, s * 0.1);
+  ctx.beginPath();
+  ctx.ellipse(cx, cy, s * 0.12, s * 0.22, 0, 0, Math.PI * 2);
+  ctx.stroke();
+}
+
+function cellXY(bx, by) {
+  return [L.wellX + bx * L.cell, L.wellY + (by - G.HIDDEN) * L.cell];
+}
+
+function drawBoardCells(board) {
+  const s = L.cell;
+  for (let y = G.HIDDEN; y < G.ROWS; y += 1) {
+    for (let x = 0; x < G.COLS; x += 1) {
+      const c = board[y][x];
+      if (!c) continue;
+      const [px, py] = cellXY(x, y);
+      drawCell(px, py, s, c.k);
+    }
+  }
+  for (let y = G.HIDDEN; y < G.ROWS; y += 1) {
+    for (let x = 0; x < G.COLS; x += 1) {
+      const c = board[y][x];
+      if (!c) continue;
+      const [px, py] = cellXY(x, y);
+      const right = board[y][x + 1];
+      const below = y + 1 < G.ROWS ? board[y + 1][x] : null;
+      const linkColor = c.k === 'x' ? C.brickDark : C.mintDark;
+      if (right && right.id === c.id && c.id) drawLink(px, py, s, true, right.k === 'x' || c.k === 'x' ? C.brickDark : linkColor);
+      if (c.k === 'b' && below?.k === 'b') drawChainLink(px, py, s);
+      else if (below && below.id === c.id && c.id) drawLink(px, py, s, false, below.k === 'x' || c.k === 'x' ? C.brickDark : linkColor);
+    }
+  }
+}
+
+function drawPieceCells(piece, ox, oy, s, { clipTop = true, alpha = 1 } = {}) {
+  const cells = piece.cells.map(([cx, cy], i) => ({ x: ox + cx * s, y: oy + cy * s, k: i === piece.bug ? 'b' : 'p', cx, cy }));
+  const visible = (c) => !clipTop || c.y >= L.wellY - 0.5;
+  for (const c of cells) if (visible(c)) drawCell(c.x, c.y, s, c.k, alpha);
+  for (const a of cells) {
+    if (!visible(a)) continue;
+    for (const b of cells) {
+      if (b.cx === a.cx + 1 && b.cy === a.cy) drawLink(a.x, a.y, s, true, C.mintDark);
+      if (b.cx === a.cx && b.cy === a.cy + 1 && visible(b)) {
+        if (a.k === 'b' && b.k === 'b') drawChainLink(a.x, a.y, s);
+        else drawLink(a.x, a.y, s, false, C.mintDark);
+      }
+    }
+  }
+}
+
+function drawGhost(now) {
+  const p = game.piece;
+  const gy = G.ghostY(game);
+  if (gy === p.y) return;
+  const danger = G.ghostDanger(game);
+  const s = L.cell;
+  const pad = Math.max(1.5, s * 0.1);
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = danger ? C.coral : 'rgba(30, 42, 68, 0.35)';
+  ctx.fillStyle = danger ? `rgba(255, 77, 94, ${0.12 + 0.08 * Math.sin(now / 90)})` : 'rgba(30, 42, 68, 0.05)';
+  ctx.setLineDash(danger ? [] : [4, 3]);
+  let topY = Infinity;
+  let midX = 0;
+  for (const [cx, cy] of p.cells) {
+    const [x, y] = cellXY(p.x + cx, gy + cy);
+    if (y < L.wellY - 0.5) continue;
+    rr(x + pad, y + pad, s - pad * 2, s - pad * 2, s * 0.18);
+    ctx.fill(); ctx.stroke();
+    if (y < topY) { topY = y; midX = x + s / 2; }
+  }
+  ctx.setLineDash([]);
+  if (danger && topY < Infinity) {
+    ctx.font = `900 ${Math.round(s * 0.7)}px ui-rounded, system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'bottom';
+    ctx.fillStyle = C.coral;
+    ctx.fillText('!', midX, topY);
+  }
+}
+
+function drawMini(piece, box, dim) {
+  if (!piece) return;
+  const xs = piece.cells.map((c) => c[0]);
+  const ys = piece.cells.map((c) => c[1]);
+  const minX = Math.min(...xs); const maxX = Math.max(...xs);
+  const minY = Math.min(...ys); const maxY = Math.max(...ys);
+  const cols = maxX - minX + 1;
+  const rows = maxY - minY + 1;
+  const s = Math.min(L.cell * 0.62, (box.w * 0.82) / Math.max(cols, 2.2), (box.h * 0.82) / Math.max(rows, 2.2));
+  const ox = box.x + (box.w - cols * s) / 2 - minX * s;
+  const oy = box.y + (box.h - rows * s) / 2 - minY * s;
+  drawPieceCells(piece, ox, oy, s, { clipTop: false, alpha: dim ? 0.4 : 1 });
+}
+
+function drawRail() {
+  const s = L.cell;
+  ctx.font = `800 ${Math.round(L.label * 0.72)}px ui-rounded, system-ui, sans-serif`;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'bottom';
+  ctx.fillStyle = C.ink;
+  ctx.fillText('HODL', L.hold.x + 2, L.hold.y - 3);
+  for (const box of [L.hold, ...L.next]) {
+    ctx.fillStyle = C.well;
+    ctx.strokeStyle = C.ink;
+    ctx.lineWidth = 2;
+    rr(box.x, box.y, box.w, box.h, s * 0.3);
+    ctx.fill(); ctx.stroke();
+  }
+  ctx.fillStyle = C.ink;
+  ctx.fillText('NEXT', L.next[0].x + 2, L.next[0].y - 3);
+  if (game) {
+    drawMini(game.hold, L.hold, game.holdUsed);
+    game.queue.forEach((p, i) => drawMini(p, L.next[i], false));
+    if (!game.hold) {
+      ctx.font = `600 ${Math.round(s * 0.36)}px ui-rounded, system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'middle';
+      ctx.fillStyle = C.inkSoft;
+      ctx.fillText('tap to', L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h / 2 - s * 0.22);
+      ctx.fillText('hold', L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h / 2 + s * 0.22);
+    }
+  }
+}
+
+// ---------- Effects ----------
+const fx = { rows: [], parts: [], pops: [], flashes: [], shake: 0, shakeAt: 0, vignette: -1 };
+
+function shake(amount, now) {
+  if (reduceMotion.matches) return;
+  fx.shake = Math.max(fx.shake, amount);
+  fx.shakeAt = now;
+}
+
+function burst(x, y, color, count, now) {
+  if (reduceMotion.matches) return;
+  for (let i = 0; i < count; i += 1) {
+    const a = Math.random() * Math.PI * 2;
+    const v = 0.05 + Math.random() * 0.25;
+    fx.parts.push({ x, y, vx: Math.cos(a) * v, vy: Math.sin(a) * v - 0.12, color, size: 2 + Math.random() * L.cell * 0.15, t0: now, life: 500 + Math.random() * 500 });
+  }
+}
+
+function pop(text, x, y, { color = C.ink, size = 0.6, dur = 1100, now = performance.now() } = {}) {
+  fx.pops.push({ text, x, y, color, size, dur, t0: now });
+}
+
+function drawFx(now) {
+  const s = L.cell;
+  fx.rows = fx.rows.filter((r) => now - r.t0 < 320);
+  for (const r of fx.rows) {
+    const t = (now - r.t0) / 320;
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * (1 - t)})`;
+    ctx.fillRect(L.wellX, L.wellY + r.vy * s - t * s * 0.2, G.COLS * s, s * (1 + t * 0.4));
+  }
+  fx.flashes = fx.flashes.filter((f) => now - f.t0 < 160);
+  for (const f of fx.flashes) {
+    ctx.fillStyle = `rgba(255, 255, 255, ${0.55 * (1 - (now - f.t0) / 160)})`;
+    for (const [x, y] of f.cells) {
+      if (y < G.HIDDEN) continue;
+      const [px, py] = cellXY(x, y);
+      rr(px + 1, py + 1, s - 2, s - 2, s * 0.2); ctx.fill();
+    }
+  }
+  fx.parts = fx.parts.filter((p) => now - p.t0 < p.life);
+  for (const p of fx.parts) {
+    const t = now - p.t0;
+    ctx.globalAlpha = 1 - t / p.life;
+    ctx.fillStyle = p.color;
+    ctx.fillRect(p.x + p.vx * t, p.y + p.vy * t + 0.0005 * t * t, p.size, p.size);
+  }
+  ctx.globalAlpha = 1;
+  fx.pops = fx.pops.filter((p) => now - p.t0 < p.dur);
+  ctx.textAlign = 'center';
+  ctx.textBaseline = 'middle';
+  ctx.lineJoin = 'round';
+  for (const p of fx.pops) {
+    const t = (now - p.t0) / p.dur;
+    const scale = t < 0.12 ? 0.6 + (t / 0.12) * 0.4 : 1;
+    ctx.globalAlpha = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
+    ctx.font = `900 ${Math.round(s * p.size * scale)}px ui-rounded, system-ui, sans-serif`;
+    const y = p.y - t * s * 0.9;
+    ctx.lineWidth = Math.max(3, s * 0.16);
+    ctx.strokeStyle = C.paper;
+    ctx.strokeText(p.text, p.x, y);
+    ctx.fillStyle = p.color;
+    ctx.fillText(p.text, p.x, y);
+  }
+  ctx.globalAlpha = 1;
+}
+
+// ---------- Render ----------
+function render(now) {
+  ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+  ctx.clearRect(0, 0, L.w, L.h);
+  const s = L.cell;
+  let sx = 0;
+  let sy = 0;
+  if (fx.shake > 0) {
+    const t = (now - fx.shakeAt) / 300;
+    if (t >= 1) fx.shake = 0;
+    else {
+      const amp = fx.shake * (1 - t);
+      sx = (Math.random() * 2 - 1) * amp;
+      sy = (Math.random() * 2 - 1) * amp;
+    }
+  }
+  ctx.translate(sx, sy);
+  const ww = G.COLS * s;
+  const wh = G.VISIBLE_ROWS * s;
+  ctx.fillStyle = C.well;
+  rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, s * 0.3);
+  ctx.fill();
+  ctx.strokeStyle = C.rule;
+  ctx.lineWidth = 1;
+  ctx.beginPath();
+  for (let r = 1; r < G.VISIBLE_ROWS; r += 1) {
+    ctx.moveTo(L.wellX, L.wellY + r * s + 0.5);
+    ctx.lineTo(L.wellX + ww, L.wellY + r * s + 0.5);
+  }
+  ctx.stroke();
+  if (game) {
+    // Warn about any bug chain one short of a crack.
+    for (const run of G.bugRuns(game.board)) {
+      if (run.len < G.CHAIN_LEN - 1) continue;
+      const [x] = cellXY(run.x, 0);
+      ctx.fillStyle = `rgba(255, 77, 94, ${0.08 + 0.06 * Math.sin(now / 160)})`;
+      ctx.fillRect(x, L.wellY, s, wh);
+    }
+    ctx.save();
+    ctx.beginPath();
+    ctx.rect(L.wellX - 2, L.wellY - 2, ww + 4, wh + 4);
+    ctx.clip();
+    drawBoardCells(game.board);
+    if (!game.over && mode !== 'title') {
+      drawGhost(now);
+      const [px, py] = cellXY(game.piece.x, game.piece.y);
+      drawPieceCells(game.piece, px, py, s);
+    }
+    ctx.restore();
+  }
+  ctx.strokeStyle = C.ink;
+  ctx.lineWidth = 2.5;
+  rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, s * 0.3);
+  ctx.stroke();
+  drawRail();
+  drawFx(now);
+  ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
+  if (fx.vignette >= 0) {
+    const t = (now - fx.vignette) / 700;
+    if (t >= 1) fx.vignette = -1;
+    else {
+      const g = ctx.createRadialGradient(L.w / 2, L.h / 2, Math.min(L.w, L.h) * 0.3, L.w / 2, L.h / 2, Math.max(L.w, L.h) * 0.7);
+      g.addColorStop(0, 'rgba(255, 77, 94, 0)');
+      g.addColorStop(1, `rgba(255, 77, 94, ${0.5 * (1 - t)})`);
+      ctx.fillStyle = g;
+      ctx.fillRect(0, 0, L.w, L.h);
+    }
+  }
+}
+
+// ---------- HUD ----------
+const pips = $('#stat-pips');
+function renderHud() {
+  if (!game) return;
+  $('#stat-wallet').textContent = game.wallet;
+  $('#stat-words').textContent = `${game.words.length}/${game.need}`;
+  $('#stat-score').textContent = game.score.toLocaleString();
+  [...pips.children].forEach((pip, i) => pip.classList.toggle('lost', i >= game.firewall));
+  pips.setAttribute('aria-label', `Firewall ${game.firewall} of ${G.MAX_FIREWALL}`);
+}
+
+function renderPhrase(newCount = 0) {
+  if (!game) { phraseList.replaceChildren(); return; }
+  const items = [];
+  for (let i = 0; i < game.need; i += 1) {
+    const li = document.createElement('li');
+    const word = game.words[i];
+    if (word) {
+      const n = document.createElement('small');
+      n.textContent = i + 1;
+      li.append(n, word);
+      if (i >= game.words.length - newCount) li.classList.add('new');
+    } else {
+      li.className = 'empty';
+      li.textContent = '·';
+      li.setAttribute('aria-hidden', 'true');
+    }
+    items.push(li);
+  }
+  phraseList.replaceChildren(...items);
+  const target = items[Math.max(0, game.words.length - 1)];
+  if (target) {
+    const offset = target.getBoundingClientRect().left - phraseList.getBoundingClientRect().left + phraseList.scrollLeft;
+    phraseList.scrollLeft = Math.max(0, offset + target.offsetWidth - phraseList.clientWidth + 8);
+  }
+}
+
+function stealChip() {
+  const filled = phraseList.querySelectorAll('li:not(.empty):not(.stolen)');
+  const li = filled[filled.length - 1];
+  if (li) li.classList.add('stolen');
+}
+
+// ---------- Events from the rules ----------
+function vibrate(pattern) {
+  try { navigator.vibrate?.(pattern); } catch { /* Not supported. */ }
+}
+
+const GAME_OVER = {
+  rug: ['Rug pulled.', 'Your stack hit the ceiling.'],
+  drained: ['Wallet drained.', 'Funds are safu. (They are not.)'],
+};
+
+function handleEvents(now) {
+  const events = game.events.splice(0);
+  if (!events.length) return;
+  const s = L.cell;
+  const midX = L.wellX + (G.COLS * s) / 2;
+  let newWords = 0;
+  let stolen = false;
+  let walletDone = false;
+  let dropped = false;
+  for (const e of events) {
+    switch (e.type) {
+      case 'drop':
+        dropped = true;
+        if (e.distance > 1) shake(4, now);
+        sfx.drop();
+        break;
+      case 'lock':
+        if (!dropped) sfx.lock();
+        vibrate(10);
+        fx.flashes.push({ cells: e.piece.cells.map(([x, y]) => [e.piece.x + x, e.piece.y + y]), t0: now });
+        break;
+      case 'clear': {
+        newWords += e.words.length;
+        sfx.clear(e.rows.length, e.combo);
+        vibrate([20, 30, 20]);
+        e.rows.forEach((y, i) => {
+          const vy = y - G.HIDDEN;
+          fx.rows.push({ vy, t0: now });
+          const rowY = L.wellY + vy * s + s / 2;
+          burst(midX, rowY, C.mint, 14, now);
+          pop(`+${e.words[i]}`, midX, rowY, { color: C.mintDark, size: 0.62, now });
+        });
+        const topY = L.wellY + (Math.min(...e.rows) - G.HIDDEN) * s;
+        if (e.honeypot) {
+          sfx.honeypot();
+          burst(midX, topY, C.gold, 30, now);
+          pop('Honeypot! ×2', midX, topY - s * 0.6, { color: '#b47d00', size: 0.75, dur: 1400, now });
+        }
+        if (e.combo >= 2) pop(`To the moon! ×${e.combo}`, midX, topY - s * (e.honeypot ? 1.6 : 0.8), { color: C.gold, size: 0.68, dur: 1300, now });
+        if (e.patched) pop(`Patched ${e.patched} bug${e.patched > 1 ? 's' : ''}`, midX, topY + s * (e.rows.length + 0.4), { color: C.coralDark, size: 0.45, now });
+        break;
+      }
+      case 'crack': {
+        stolen = stolen || Boolean(e.stolen);
+        sfx.crack();
+        vibrate(200);
+        shake(10, now);
+        fx.vignette = now;
+        const [x, y] = cellXY(e.x, e.top);
+        burst(x + s / 2, y + s * 2, C.coral, 24, now);
+        pop('Cracked!', midX, L.wellY + s * 4, { color: C.coralDark, size: 0.95, dur: 1500, now });
+        pop(e.stolen ? `“${e.stolen}” stolen` : 'Firewall down', midX, L.wellY + s * 5.1, { color: C.coralDark, size: 0.55, dur: 1500, now });
+        pips.classList.remove('hit');
+        void pips.offsetWidth;
+        pips.classList.add('hit');
+        break;
+      }
+      case 'hold':
+        sfx.hold();
+        if (e.fee) pop(`−${e.fee} gas`, L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h + s * 0.3, { color: C.inkSoft, size: 0.42, dur: 900, now });
+        break;
+      case 'wallet':
+        walletDone = true;
+        sfx.wallet();
+        burst(midX, L.wellY + s * 6, C.gold, 40, now);
+        pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintDark, size: 0.8, dur: 2600, now });
+        pop('Have you tried writing it down?', midX, L.wellY + s * 7.5, { color: C.ink, size: 0.42, dur: 2600, now });
+        break;
+      case 'over':
+        gameOver(e.reason);
+        break;
+      default:
+    }
+  }
+  renderHud();
+  if (stolen && !walletDone) {
+    stealChip();
+    setTimeout(() => renderPhrase(0), 650);
+  } else {
+    renderPhrase(walletDone ? 0 : newWords);
+  }
+  if (!game.over && events.some((e) => e.type === 'lock')) saveGame();
+}
+
+// ---------- Game flow ----------
+function saveGame() {
+  if (!game) return true;
+  if (game.over) { store.del('save'); return true; }
+  return store.set('save', G.snapshot(game));
+}
+
+function loadSave() {
+  const raw = store.get('save');
+  if (!raw) return null;
+  try { return G.restore(raw); } catch { store.del('save'); return null; }
+}
+
+function startGame() {
+  unlockAudio();
+  game = G.newGame((Math.random() * 2 ** 31) | 0);
+  fx.pops.length = 0;
+  fx.parts.length = 0;
+  setMode('playing');
+  renderHud();
+  renderPhrase();
+  saveGame();
+}
+
+function resumeGame() {
+  unlockAudio();
+  if (!game) return;
+  setMode('playing');
+}
+
+function pauseGame() {
+  if (mode !== 'playing') return;
+  setMode('paused');
+  saveGame();
+}
+
+function gameOver(reason) {
+  sfx.over();
+  store.del('save');
+  const isBest = game.score > best.score;
+  if (isBest) best.score = game.score;
+  best.wallet = Math.max(best.wallet, game.wallet);
+  store.set('best', JSON.stringify(best));
+  mode = 'over';
+  setTimeout(() => showOver(reason, isBest), 800);
+}
+
+function setMode(next) {
+  mode = next;
+  pauseButton.disabled = mode !== 'playing';
+  if (mode === 'playing') overlay.hidden = true;
+  else if (mode === 'paused') showPaused();
+  last = performance.now();
+}
+
+function card(html) {
+  overlay.innerHTML = `<div class="card">${html}</div>`;
+  overlay.hidden = false;
+  const primary = overlay.querySelector('[data-primary]');
+  primary?.focus({ preventScroll: true });
+}
+
+const RULES = `<ul class="rules">
+  <li><b class="mint">Rows are yours.</b> Fill a row to recover a seed word.</li>
+  <li><b class="coral">Columns are the hacker's.</b> Stack 4 red bugs in one column and they crack your wallet.</li>
+  <li>3 cracks and you're drained. Clear rows through bugs to patch them.</li>
+</ul>`;
+
+function controlsHint() {
+  return matchMedia('(pointer: coarse)').matches
+    ? 'Drag to move · Tap to rotate · Flick ↓ to drop · Flick ↑ to HODL'
+    : '← → move · ↑ rotate · Space drop · C hold';
+}
+
+function showTitle(saved) {
+  const bestLine = best.score ? `<p class="tagline">All-time high: <b>${best.score.toLocaleString()}</b> · Wallet ${best.wallet}</p>` : '';
+  card(`<h1>Proof of Stack</h1>
+    <p class="tagline">You forgot your seed phrase. Stack blocks to remember it before the hacker cracks it.</p>
+    ${RULES}
+    <p class="fine">${controlsHint()}</p>
+    ${bestLine}
+    <div class="actions">
+      ${saved ? '<button type="button" class="chip" data-act="new">New game</button><button type="button" class="chip chip-go" data-act="resume" data-primary>Resume</button>'
+    : '<button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button>'}
+    </div>
+    <p class="fine">Not financial advice. Barely a game.</p>`);
+}
+
+function showPaused() {
+  card(`<h2>Paused</h2>
+    <p class="tagline">HODLing. Your game is saved on this device.</p>
+    <p>Wallet ${game.wallet} · ${game.words.length}/${game.need} words · ${game.score.toLocaleString()}</p>
+    <div class="actions">
+      <button type="button" class="chip" data-act="new">New game</button>
+      <button type="button" class="chip chip-go" data-act="resume" data-primary>Resume</button>
+    </div>`);
+}
+
+function showOver(reason, isBest) {
+  const [title, sub] = GAME_OVER[reason] || GAME_OVER.rug;
+  card(`<h2>${title}</h2>
+    <p class="tagline">${sub}</p>
+    <p class="big">${game.score.toLocaleString()}</p>
+    ${isBest ? '<p><b class="mint">New all-time high.</b></p>' : `<p class="fine">All-time high: ${best.score.toLocaleString()}</p>`}
+    <p>Reached wallet ${game.wallet} · ${game.totalWords} words remembered</p>
+    <div class="actions"><button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button></div>`);
+}
+
+overlay.addEventListener('click', (event) => {
+  const act = event.target.closest('[data-act]')?.dataset.act;
+  if (act === 'new') startGame();
+  if (act === 'resume') resumeGame();
+});
+
+// ---------- Actions ----------
+function act(name) {
+  if (mode !== 'playing' || !game || game.over) return false;
+  let ok = false;
+  switch (name) {
+    case 'left': ok = G.move(game, -1); if (ok) sfx.move(); break;
+    case 'right': ok = G.move(game, 1); if (ok) sfx.move(); break;
+    case 'cw': ok = G.rotate(game, 1); if (ok) sfx.rotate(); break;
+    case 'ccw': ok = G.rotate(game, -1); if (ok) sfx.rotate(); break;
+    case 'soft': ok = G.softDrop(game); break;
+    case 'hard': G.hardDrop(game); ok = true; break;
+    case 'hold': ok = G.hold(game); break;
+    default:
+  }
+  return ok;
+}
+
+// ---------- Touch / pointer ----------
+let touch = null;
+const inside = (box, x, y) => box && x >= box.x && x <= box.x + box.w && y >= box.y && y <= box.y + box.h;
+
+canvas.addEventListener('pointerdown', (e) => {
+  unlockAudio();
+  if (mode !== 'playing' || touch) return;
+  e.preventDefault();
+  try { canvas.setPointerCapture(e.pointerId); } catch { /* Capture is optional. */ }
+  touch = { id: e.pointerId, x0: e.clientX, y0: e.clientY, t0: performance.now(), lx: e.clientX, ly: e.clientY, axis: null, serial: game.serial, dead: false };
+});
+
+function flick(dx, dy, elapsed) {
+  return elapsed < 180 && Math.abs(dy) >= 60 && Math.abs(dy) > 2 * Math.abs(dx);
+}
+
+canvas.addEventListener('pointermove', (e) => {
+  if (!touch || e.pointerId !== touch.id || touch.dead || mode !== 'playing') return;
+  if (game.serial !== touch.serial) { touch.dead = true; return; }
+  const dx = e.clientX - touch.x0;
+  const dy = e.clientY - touch.y0;
+  const elapsed = performance.now() - touch.t0;
+  if (!touch.axis) {
+    if (Math.hypot(dx, dy) < 12) return;
+    touch.axis = Math.abs(dx) > Math.abs(dy) ? 'h' : 'v';
+  }
+  if (touch.axis === 'v') {
+    if (flick(dx, dy, elapsed)) {
+      act(dy > 0 ? 'hard' : 'hold');
+      touch.dead = true;
+      return;
+    }
+    const step = L.cell * 0.6;
+    while (e.clientY - touch.ly >= step) {
+      touch.ly += step;
+      if (!act('soft')) break;
+    }
+  } else {
+    const step = L.cell * 0.8;
+    while (e.clientX - touch.lx >= step) { touch.lx += step; act('right'); }
+    while (e.clientX - touch.lx <= -step) { touch.lx -= step; act('left'); }
+  }
+});
+
+canvas.addEventListener('pointerup', (e) => {
+  if (!touch || e.pointerId !== touch.id) return;
+  const t = touch;
+  touch = null;
+  if (t.dead || mode !== 'playing') return;
+  const dx = e.clientX - t.x0;
+  const dy = e.clientY - t.y0;
+  const elapsed = performance.now() - t.t0;
+  const rect = canvas.getBoundingClientRect();
+  if (!t.axis && Math.hypot(dx, dy) < 10 && elapsed < 300) {
+    if (inside(L.hold, e.clientX - rect.left, e.clientY - rect.top)) act('hold');
+    else act('cw');
+    return;
+  }
+  if (t.axis === 'v' && game.serial === t.serial && flick(dx, dy, elapsed)) act(dy > 0 ? 'hard' : 'hold');
+});
+canvas.addEventListener('pointercancel', () => { touch = null; });
+canvas.addEventListener('contextmenu', (e) => e.preventDefault());
+
+// ---------- Keyboard ----------
+const KEYMAP = {
+  ArrowLeft: 'left', ArrowRight: 'right', ArrowDown: 'soft', ArrowUp: 'cw', KeyX: 'cw', KeyZ: 'ccw',
+  Space: 'hard', KeyC: 'hold', ShiftLeft: 'hold', ShiftRight: 'hold',
+};
+const REPEATS = { left: [150, 45], right: [150, 45], soft: [60, 40] };
+const held = new Map();
+
+document.addEventListener('keydown', (e) => {
+  if (document.querySelector('dialog[open]')) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
+  if (e.code === 'KeyP' || e.code === 'Escape') {
+    e.preventDefault();
+    if (mode === 'playing') pauseGame();
+    else if (mode === 'paused') resumeGame();
+    return;
+  }
+  const name = KEYMAP[e.code];
+  if (!name) {
+    if ((e.code === 'Enter') && mode !== 'playing') overlay.querySelector('[data-primary]')?.click();
+    return;
+  }
+  if (mode !== 'playing') return;
+  e.preventDefault();
+  unlockAudio();
+  if (e.repeat) return;
+  if (name === 'left') held.delete('right');
+  if (name === 'right') held.delete('left');
+  act(name);
+  if (REPEATS[name]) held.set(name, { code: e.code, next: performance.now() + REPEATS[name][0] });
+});
+document.addEventListener('keyup', (e) => {
+  for (const [name, h] of held) if (h.code === e.code) held.delete(name);
+});
+window.addEventListener('blur', () => held.clear());
+
+function keyRepeat(now) {
+  for (const [name, h] of held) {
+    while (now >= h.next) {
+      act(name);
+      h.next += REPEATS[name][1];
+    }
+  }
+}
+
+// ---------- Header controls ----------
+pauseButton.addEventListener('click', () => pauseGame());
+setMuted(store.get('muted') === '1');
+function renderMute() {
+  muteButton.setAttribute('aria-pressed', String(isMuted()));
+  muteButton.setAttribute('aria-label', isMuted() ? 'Unmute sound' : 'Mute sound');
+  muteButton.title = muteButton.getAttribute('aria-label');
+}
+renderMute();
+muteButton.addEventListener('click', () => {
+  unlockAudio();
+  setMuted(!isMuted());
+  store.set('muted', isMuted() ? '1' : '0');
+  renderMute();
+});
+
+$('#release-id').textContent = RELEASE;
+$('#menu-button').addEventListener('click', () => {
+  pauseGame();
+  menuDialog.showModal();
+});
+menuDialog.addEventListener('close', () => $('#menu-button').focus({ preventScroll: true }));
+$('#new-game-button').addEventListener('click', () => {
+  menuDialog.close();
+  startGame();
+});
+
+// Install: always visible in the browser, hidden once installed.
+const standalone = matchMedia('(display-mode: standalone)');
+const installButton = $('#install-button');
+let installPrompt = null;
+function updateInstallButton() {
+  installButton.hidden = standalone.matches || navigator.standalone === true;
+}
+updateInstallButton();
+standalone.addEventListener('change', updateInstallButton);
+window.addEventListener('beforeinstallprompt', (event) => {
+  event.preventDefault();
+  installPrompt = event;
+});
+window.addEventListener('appinstalled', () => {
+  installPrompt = null;
+  installButton.hidden = true;
+  if (installDialog.open) installDialog.close();
+});
+installButton.addEventListener('click', async () => {
+  pauseGame();
+  if (installPrompt) {
+    const prompt = installPrompt;
+    installPrompt = null;
+    try {
+      await prompt.prompt();
+      await prompt.userChoice;
+      return;
+    } catch { /* Fall back to instructions. */ }
+  }
+  installDialog.showModal();
+});
+installDialog.addEventListener('close', () => installButton.focus({ preventScroll: true }));
+
+// Pause when the app is hidden; keep the game safe.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden) { pauseGame(); saveGame(); }
+});
+window.addEventListener('pagehide', () => saveGame());
+
+setupUpdates({
+  beforeReload() {
+    if (mode === 'playing') setMode('paused');
+    return saveGame();
+  },
+});
+
+// ---------- Main loop ----------
+let last = performance.now();
+function frame(now) {
+  const dt = Math.min(50, now - last);
+  last = now;
+  if (mode === 'playing' && game && !game.over) {
+    keyRepeat(now);
+    G.tick(game, dt);
+  }
+  if (game) handleEvents(now);
+  render(now);
+  requestAnimationFrame(frame);
+}
+
+const saved = loadSave();
+if (saved) {
+  game = saved;
+  renderHud();
+  renderPhrase();
+}
+pauseButton.disabled = true;
+showTitle(Boolean(saved));
+layout();
+requestAnimationFrame(frame);

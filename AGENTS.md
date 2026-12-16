@@ -1,0 +1,50 @@
+# AGENTS.md
+
+Guidance for coding agents working in this repository.
+
+Proof of Stack is an original falling-blocks puzzle PWA with a deliberately dumb
+"blockchain" pun. Rows are the player's: each cleared row recovers one (silly) seed
+word. Columns are the hacker's: some pieces carry one red bug cell, and four bugs
+stacked in one column "crack" the wallet (lose a firewall pip and the last word; the
+bugs turn into grey bricked cells). Three cracks or a top-out ends the game. Keep the
+theme light: short punny labels, never walls of text. Do not reference or imitate any
+existing commercial falling-block game's name, art, music, or look.
+
+Static site, no build, no dependencies. Vanilla ES modules in `docs/`, published by
+GitHub Pages from `main` → `/docs`.
+
+## Commands
+
+```sh
+npm test         # node --test: the pure rules in docs/game.js
+npm start        # local server on http://127.0.0.1:4340/proof-of-stack/ (no caching)
+HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
+```
+
+## Architecture
+
+- `docs/game.js`: the rules, pure and deterministic, no DOM. The whole state is plain JSON,
+  including the seeded RNG, so saves restore exactly. Lock order: place, clear rows,
+  collapse, find bug chains, brick cracks, then wallet/game-over checks. `resolveLock`
+  is also used to warn when the ghost's landing spot would crack.
+- `docs/app.js`: canvas rendering, effects, HUD, seed-phrase strip, touch and keyboard
+  input, overlays, saves (`localStorage`, keys prefixed `proof-of-stack:<path>:`).
+- `docs/audio.js`: synthesized WebAudio blips. No audio files.
+- `docs/sw.js` + `docs/sw-register.js`: offline cache and the "Update now" flow,
+  adapted from Plainlet. `docs/update.html` is the independent recovery page.
+
+## Releasing
+
+Bump `VERSION` in `docs/sw.js` and `RELEASE` in `docs/app.js` together whenever any
+shipped file changes, and add new shipped files to `FILES` in `docs/sw.js`. Commit,
+push `main`, wait for the Pages deployment, and verify the live `sw.js` shows the new
+version. Live site: https://ryanlmelvin.github.io/proof-of-stack/
+
+Follow `../GITHUB_PAGES_PWA_TIPS.md` for PWA conventions (persistent Install button,
+safe-area handling, credit "By Ryan L. Melvin" in the menu).
+
+## Tuning knobs
+
+`CHAIN_LEN`, `bugsPerTen`, `gravityMs`, `wordsNeeded`, and the scoring table live at the
+top of `docs/game.js`. Touch thresholds (12 px axis lock, 0.8-cell horizontal steps,
+0.6-cell soft-drop steps, 60 px / 180 ms flicks) live in `docs/app.js`.

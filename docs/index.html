@@ -1,0 +1,110 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+    <meta name="theme-color" content="#F4EEDD">
+    <meta name="color-scheme" content="light">
+    <meta name="description" content="Stack blocks to recover your seed phrase before the hacker cracks it. A falling-blocks puzzle. Not financial advice.">
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-title" content="Proof of Stack">
+    <title>Proof of Stack</title>
+    <link rel="icon" type="image/svg+xml" href="./icons/icon.svg">
+    <link rel="apple-touch-icon" href="./icons/apple-touch-icon.png">
+    <link rel="manifest" href="./manifest.webmanifest">
+    <link rel="stylesheet" href="./styles.css">
+    <script type="module" src="./app.js"></script>
+  </head>
+  <body>
+    <div class="app">
+      <header class="bar">
+        <button type="button" id="menu-button" class="brand" aria-haspopup="dialog" aria-controls="menu-dialog" aria-label="Proof of Stack menu">
+          <img src="./icons/icon.svg" width="28" height="28" alt=""><span>Proof of Stack</span>
+        </button>
+        <div id="update-notice" hidden>
+          <span id="update-status" role="status" aria-live="polite"></span>
+          <button type="button" id="update-button" class="chip chip-go">Update now</button>
+        </div>
+        <span class="spacer"></span>
+        <button type="button" id="install-button" class="chip" aria-haspopup="dialog" aria-controls="install-dialog">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-4-4 4 4 4-4M5 16v5h14v-5"/></svg>Install
+        </button>
+        <button type="button" id="mute-button" class="chip icon" aria-pressed="false" aria-label="Mute sound" title="Mute sound">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9v6h4l5 4V5L8 9z"/><path class="wave" d="M16 9a4 4 0 0 1 0 6"/><path class="mute-x" d="m16 9 5 6m0-6-5 6"/></svg>
+        </button>
+        <button type="button" id="pause-button" class="chip icon" aria-label="Pause" title="Pause">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M8 5v14M16 5v14"/></svg>
+        </button>
+      </header>
+      <div class="stats" aria-live="off">
+        <span>Wallet <b id="stat-wallet">1</b></span>
+        <span>Words <b id="stat-words">0/12</b></span>
+        <span>Score <b id="stat-score">0</b></span>
+        <span class="pips" id="stat-pips" role="img" aria-label="Firewall 3 of 3"><i></i><i></i><i></i></span>
+      </div>
+      <main id="stage">
+        <canvas id="board" aria-label="Game board. Drag to move, tap to rotate, flick down to drop, flick up to HODL."></canvas>
+        <div id="overlay" class="overlay"></div>
+      </main>
+      <footer class="phrase">
+        <span class="phrase-label">Seed phrase</span>
+        <ol id="phrase" aria-label="Recovered seed words"></ol>
+      </footer>
+      <span id="offline-status" hidden></span>
+    </div>
+
+    <dialog id="menu-dialog" aria-labelledby="menu-title">
+      <div class="dialog-head">
+        <h2 id="menu-title">Proof of Stack</h2>
+        <form method="dialog"><button class="chip icon" aria-label="Close menu" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
+      </div>
+      <p class="tagline">Not financial advice. Barely a game.</p>
+      <div id="menu-update" hidden>
+        <p id="menu-update-status" role="status"></p>
+        <button type="button" id="menu-update-button" class="chip chip-go">Update now</button>
+      </div>
+      <h3>How to play</h3>
+      <ul class="rules">
+        <li><b class="mint">Rows are yours.</b> Fill a row to recover a seed word.</li>
+        <li><b class="coral">Columns are the hacker's.</b> Four red bug blocks stacked in one column crack your wallet and steal a word.</li>
+        <li>Three cracks and your wallet is drained. Clear rows through bugs to patch them out.</li>
+      </ul>
+      <p class="controls touch-only">Drag to move. Tap to rotate. Flick down to drop. Flick up (or tap the HODL box) to hold.</p>
+      <p class="controls">Keys: ← → move, ↓ soft drop, ↑ or X rotate, Z rotate back, Space drop, C hold, P pause.</p>
+      <p class="fine">Cut a chain of exactly three bugs for a <b>Honeypot</b> (double points). Holding costs a small gas fee. The ghost turns red when a drop would crack.</p>
+      <div class="menu-actions">
+        <button type="button" id="new-game-button" class="chip">New game</button>
+      </div>
+      <h3>About</h3>
+      <p>By <a href="https://ryanlmelvin.com">Ryan L. Melvin</a>.</p>
+      <p class="fine">No crypto was harmed or used. Release <span id="release-id"></span>.</p>
+      <p class="fine"><a href="https://github.com/ryanlmelvin/proof-of-stack" target="_blank" rel="noopener noreferrer">Source</a> · <a href="https://github.com/ryanlmelvin/proof-of-stack/issues/new" target="_blank" rel="noopener noreferrer">Report a bug</a> · <a href="./update.html">Update troubleshooting</a></p>
+    </dialog>
+
+    <dialog id="install-dialog" aria-labelledby="install-title">
+      <h2 id="install-title">Install Proof of Stack</h2>
+      <details open>
+        <summary>iPhone or iPad</summary>
+        <ol>
+          <li>Open Proof of Stack in Safari.</li>
+          <li>Tap Share (the square with an up arrow). You may need to tap the … menu first.</li>
+          <li>Choose Add to Home Screen. If missing, find it under Edit Actions.</li>
+          <li>Turn on Open as Web App if shown, then tap Add.</li>
+        </ol>
+      </details>
+      <details open>
+        <summary>Android</summary>
+        <ol>
+          <li>Open Proof of Stack in Chrome.</li>
+          <li>Tap the ⋮ menu, then Add to home screen or Install app.</li>
+          <li>Choose Install if offered and follow the prompts.</li>
+        </ol>
+      </details>
+      <details>
+        <summary>Computer</summary>
+        <p>In Chrome or Edge, look for Install in the address bar or browser menu. On a Mac in Safari, choose File → Add to Dock.</p>
+      </details>
+      <form method="dialog"><button class="chip chip-go">Close</button></form>
+    </dialog>
+  </body>
+</html>
