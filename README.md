@@ -1,10 +1,10 @@
 # Proof of Stack
 
-You forgot your seed phrase. Stack blocks to remember it before the hacker cracks it.
+You forgot the seed phrase for your crypto wallet! That's the list of secret words that unlocks it. Clear rows to remember the words before a hacker cracks your wallet.
 
 **Play:** https://ryanlmelvin.github.io/proof-of-stack/
 
-- **Rows are yours.** Fill a row to recover a seed word.
+- **Rows are yours.** Fill a row to remember one of your secret words.
 - **Columns are the hacker's.** Stack four red bug blocks in one column and they crack your wallet, stealing a word.
 - Three cracks and your wallet is drained. Clear rows through bugs to patch them out, and cut a chain of exactly three for a Honeypot bonus.
 

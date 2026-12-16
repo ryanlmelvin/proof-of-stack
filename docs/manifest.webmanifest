@@ -2,7 +2,7 @@
   "id": "./",
   "name": "Proof of Stack",
   "short_name": "Proof of Stack",
-  "description": "Stack blocks to recover your seed phrase before the hacker cracks it.",
+  "description": "You forgot the secret words to your crypto wallet! Clear rows to remember them before a hacker cracks it.",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",

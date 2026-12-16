@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.0.0';
+const RELEASE = '1.0.1';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -592,9 +592,9 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li><b class="mint">Rows are yours.</b> Fill a row to recover a seed word.</li>
-  <li><b class="coral">Columns are the hacker's.</b> Stack 4 red bugs in one column and they crack your wallet.</li>
-  <li>3 cracks and you're drained. Clear rows through bugs to patch them.</li>
+  <li><b class="mint">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
+  <li><b class="coral">Columns are the hacker's.</b> Red blocks are hacker bugs. Stack 4 in one column and they crack your wallet and steal a word.</li>
+  <li>3 cracks and your wallet is drained. Clear rows through bugs to patch them out.</li>
 </ul>`;
 
 function controlsHint() {
@@ -606,7 +606,7 @@ function controlsHint() {
 function showTitle(saved) {
   const bestLine = best.score ? `<p class="tagline">All-time high: <b>${best.score.toLocaleString()}</b> · Wallet ${best.wallet}</p>` : '';
   card(`<h1>Proof of Stack</h1>
-    <p class="tagline">You forgot your seed phrase. Stack blocks to remember it before the hacker cracks it.</p>
+    <p class="tagline">You forgot the seed phrase for your crypto wallet! (That's the secret words that unlock it.) Clear rows to remember them before a hacker cracks it.</p>
     ${RULES}
     <p class="fine">${controlsHint()}</p>
     ${bestLine}
