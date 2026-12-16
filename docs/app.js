@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.0.1';
+const RELEASE = '1.1.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -10,10 +10,11 @@ const store = {
   del(k) { try { localStorage.removeItem(KEY + k); } catch { /* Nothing to remove. */ } },
 };
 
+// Colour carries state only: blue is yours, red is the hacker's, grey is bricked.
 const C = {
-  paper: '#F4EEDD', ink: '#1E2A44', inkSoft: '#55607a', well: '#FBF8EF', mint: '#2BB59A',
-  mintDark: '#1E8F79', mintLight: '#5fd0b8', coral: '#FF4D5E', coralDark: '#c92b3b', coralLight: '#ffb3ba',
-  brick: '#8C8A80', brickDark: '#6b6a62', gold: '#F2B632', rule: 'rgba(70, 110, 180, 0.13)',
+  bg: '#E4E6EA', ink: '#111318', inkSoft: '#5B606B', line: '#C4C8D0', well: '#FFFFFF',
+  mint: '#2457E6', mintDark: '#1A3FA8', coral: '#E0262F', coralDark: '#B8141D',
+  brick: '#6B6F78', brickDark: '#4A4D55', gold: '#C98A00',
 };
 
 const $ = (sel) => document.querySelector(sel);
@@ -70,21 +71,11 @@ function rr(x, y, w, h, r) {
 
 function drawCell(x, y, s, kind, alpha = 1) {
   const pad = Math.max(1, s * 0.07);
-  const r = s * 0.2;
+  const r = s * 0.14;
   const w = s - pad * 2;
   ctx.globalAlpha = alpha;
-  const [base, dark, light] = kind === 'b' ? [C.coral, C.coralDark, C.coralLight]
-    : kind === 'x' ? [C.brick, C.brickDark, '#b3b1a6'] : [C.mint, C.mintDark, C.mintLight];
-  ctx.fillStyle = dark;
+  ctx.fillStyle = kind === 'b' ? C.coral : kind === 'x' ? C.brick : C.mint;
   rr(x + pad, y + pad, w, w, r); ctx.fill();
-  ctx.fillStyle = base;
-  rr(x + pad, y + pad, w, w - Math.max(2, s * 0.1), r); ctx.fill();
-  if (s >= 14) {
-    ctx.fillStyle = light;
-    ctx.globalAlpha = alpha * 0.55;
-    rr(x + pad + s * 0.14, y + pad + s * 0.1, w * 0.4, s * 0.1, s * 0.05); ctx.fill();
-    ctx.globalAlpha = alpha;
-  }
   const cx = x + s / 2;
   const cy = y + s / 2;
   if (kind === 'b') {
@@ -97,7 +88,7 @@ function drawCell(x, y, s, kind, alpha = 1) {
       ctx.lineTo(cx - s * 0.27, cy + s * 0.22);
       ctx.closePath();
       ctx.fill();
-      ctx.fillStyle = '#ffe3e6';
+      ctx.fillStyle = '#FFFFFF';
       ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.03, s * 0.16, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
       ctx.fillStyle = C.ink;
       ctx.beginPath(); ctx.arc(cx - s * 0.065, cy + s * 0.02, s * 0.035, 0, Math.PI * 2); ctx.fill();
@@ -107,7 +98,7 @@ function drawCell(x, y, s, kind, alpha = 1) {
       ctx.beginPath(); ctx.arc(cx, cy, s * 0.18, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'x' && s >= 14) {
-    ctx.strokeStyle = C.brickDark;
+    ctx.strokeStyle = '#B5B8BF';
     ctx.lineWidth = Math.max(1, s * 0.06);
     ctx.beginPath();
     ctx.moveTo(cx - s * 0.2, cy - s * 0.25); ctx.lineTo(cx, cy - s * 0.02);
@@ -190,8 +181,8 @@ function drawGhost(now) {
   const s = L.cell;
   const pad = Math.max(1.5, s * 0.1);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = danger ? C.coral : 'rgba(30, 42, 68, 0.35)';
-  ctx.fillStyle = danger ? `rgba(255, 77, 94, ${0.12 + 0.08 * Math.sin(now / 90)})` : 'rgba(30, 42, 68, 0.05)';
+  ctx.strokeStyle = danger ? C.coral : 'rgba(17, 19, 24, 0.3)';
+  ctx.fillStyle = danger ? 'rgba(224, 38, 47, 0.14)' : 'rgba(17, 19, 24, 0.04)';
   ctx.setLineDash(danger ? [] : [4, 3]);
   let topY = Infinity;
   let midX = 0;
@@ -204,7 +195,7 @@ function drawGhost(now) {
   }
   ctx.setLineDash([]);
   if (danger && topY < Infinity) {
-    ctx.font = `900 ${Math.round(s * 0.7)}px ui-rounded, system-ui, sans-serif`;
+    ctx.font = `800 ${Math.round(s * 0.7)}px system-ui, sans-serif`;
     ctx.textAlign = 'center';
     ctx.textBaseline = 'bottom';
     ctx.fillStyle = C.coral;
@@ -228,31 +219,20 @@ function drawMini(piece, box, dim) {
 
 function drawRail() {
   const s = L.cell;
-  ctx.font = `800 ${Math.round(L.label * 0.72)}px ui-rounded, system-ui, sans-serif`;
+  ctx.font = `600 ${Math.round(L.label * 0.72)}px system-ui, sans-serif`;
   ctx.textAlign = 'left';
   ctx.textBaseline = 'bottom';
-  ctx.fillStyle = C.ink;
+  ctx.fillStyle = C.inkSoft;
   ctx.fillText('HODL', L.hold.x + 2, L.hold.y - 3);
+  ctx.fillText('Next', L.next[0].x + 2, L.next[0].y - 3);
   for (const box of [L.hold, ...L.next]) {
     ctx.fillStyle = C.well;
-    ctx.strokeStyle = C.ink;
-    ctx.lineWidth = 2;
-    rr(box.x, box.y, box.w, box.h, s * 0.3);
-    ctx.fill(); ctx.stroke();
+    rr(box.x, box.y, box.w, box.h, 8);
+    ctx.fill();
   }
-  ctx.fillStyle = C.ink;
-  ctx.fillText('NEXT', L.next[0].x + 2, L.next[0].y - 3);
   if (game) {
     drawMini(game.hold, L.hold, game.holdUsed);
     game.queue.forEach((p, i) => drawMini(p, L.next[i], false));
-    if (!game.hold) {
-      ctx.font = `600 ${Math.round(s * 0.36)}px ui-rounded, system-ui, sans-serif`;
-      ctx.textAlign = 'center';
-      ctx.textBaseline = 'middle';
-      ctx.fillStyle = C.inkSoft;
-      ctx.fillText('tap to', L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h / 2 - s * 0.22);
-      ctx.fillText('hold', L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h / 2 + s * 0.22);
-    }
   }
 }
 
@@ -311,10 +291,10 @@ function drawFx(now) {
     const t = (now - p.t0) / p.dur;
     const scale = t < 0.12 ? 0.6 + (t / 0.12) * 0.4 : 1;
     ctx.globalAlpha = t > 0.7 ? 1 - (t - 0.7) / 0.3 : 1;
-    ctx.font = `900 ${Math.round(s * p.size * scale)}px ui-rounded, system-ui, sans-serif`;
+    ctx.font = `800 ${Math.round(s * p.size * scale)}px system-ui, sans-serif`;
     const y = p.y - t * s * 0.9;
     ctx.lineWidth = Math.max(3, s * 0.16);
-    ctx.strokeStyle = C.paper;
+    ctx.strokeStyle = C.well;
     ctx.strokeText(p.text, p.x, y);
     ctx.fillStyle = p.color;
     ctx.fillText(p.text, p.x, y);
@@ -342,22 +322,14 @@ function render(now) {
   const ww = G.COLS * s;
   const wh = G.VISIBLE_ROWS * s;
   ctx.fillStyle = C.well;
-  rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, s * 0.3);
+  rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, 8);
   ctx.fill();
-  ctx.strokeStyle = C.rule;
-  ctx.lineWidth = 1;
-  ctx.beginPath();
-  for (let r = 1; r < G.VISIBLE_ROWS; r += 1) {
-    ctx.moveTo(L.wellX, L.wellY + r * s + 0.5);
-    ctx.lineTo(L.wellX + ww, L.wellY + r * s + 0.5);
-  }
-  ctx.stroke();
   if (game) {
     // Warn about any bug chain one short of a crack.
     for (const run of G.bugRuns(game.board)) {
       if (run.len < G.CHAIN_LEN - 1) continue;
       const [x] = cellXY(run.x, 0);
-      ctx.fillStyle = `rgba(255, 77, 94, ${0.08 + 0.06 * Math.sin(now / 160)})`;
+      ctx.fillStyle = 'rgba(224, 38, 47, 0.09)';
       ctx.fillRect(x, L.wellY, s, wh);
     }
     ctx.save();
@@ -372,10 +344,7 @@ function render(now) {
     }
     ctx.restore();
   }
-  ctx.strokeStyle = C.ink;
-  ctx.lineWidth = 2.5;
-  rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, s * 0.3);
-  ctx.stroke();
+
   drawRail();
   drawFx(now);
   ctx.setTransform(L.dpr, 0, 0, L.dpr, 0, 0);
@@ -384,8 +353,8 @@ function render(now) {
     if (t >= 1) fx.vignette = -1;
     else {
       const g = ctx.createRadialGradient(L.w / 2, L.h / 2, Math.min(L.w, L.h) * 0.3, L.w / 2, L.h / 2, Math.max(L.w, L.h) * 0.7);
-      g.addColorStop(0, 'rgba(255, 77, 94, 0)');
-      g.addColorStop(1, `rgba(255, 77, 94, ${0.5 * (1 - t)})`);
+      g.addColorStop(0, 'rgba(224, 38, 47, 0)');
+      g.addColorStop(1, `rgba(224, 38, 47, ${0.45 * (1 - t)})`);
       ctx.fillStyle = g;
       ctx.fillRect(0, 0, L.w, L.h);
     }
@@ -416,7 +385,7 @@ function renderPhrase(newCount = 0) {
       if (i >= game.words.length - newCount) li.classList.add('new');
     } else {
       li.className = 'empty';
-      li.textContent = '·';
+      li.textContent = ' ';
       li.setAttribute('aria-hidden', 'true');
     }
     items.push(li);
@@ -481,7 +450,7 @@ function handleEvents(now) {
         if (e.honeypot) {
           sfx.honeypot();
           burst(midX, topY, C.gold, 30, now);
-          pop('Honeypot! ×2', midX, topY - s * 0.6, { color: '#b47d00', size: 0.75, dur: 1400, now });
+          pop('Honeypot! ×2', midX, topY - s * 0.6, { color: C.gold, size: 0.75, dur: 1400, now });
         }
         if (e.combo >= 2) pop(`To the moon! ×${e.combo}`, midX, topY - s * (e.honeypot ? 1.6 : 0.8), { color: C.gold, size: 0.68, dur: 1300, now });
         if (e.patched) pop(`Patched ${e.patched} bug${e.patched > 1 ? 's' : ''}`, midX, topY + s * (e.rows.length + 0.4), { color: C.coralDark, size: 0.45, now });
@@ -592,8 +561,8 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li><b class="mint">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
-  <li><b class="coral">Columns are the hacker's.</b> Red blocks are hacker bugs. Stack 4 in one column and they crack your wallet and steal a word.</li>
+  <li><b class="you">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
+  <li><b class="hacker">Columns are the hacker's.</b> Red blocks are hacker bugs. Stack 4 in one column and they crack your wallet and steal a word.</li>
   <li>3 cracks and your wallet is drained. Clear rows through bugs to patch them out.</li>
 </ul>`;
 
@@ -619,7 +588,7 @@ function showTitle(saved) {
 
 function showPaused() {
   card(`<h2>Paused</h2>
-    <p class="tagline">HODLing. Your game is saved on this device.</p>
+    <p class="tagline">HODLing.</p>
     <p>Wallet ${game.wallet} · ${game.words.length}/${game.need} words · ${game.score.toLocaleString()}</p>
     <div class="actions">
       <button type="button" class="chip" data-act="new">New game</button>
@@ -632,7 +601,7 @@ function showOver(reason, isBest) {
   card(`<h2>${title}</h2>
     <p class="tagline">${sub}</p>
     <p class="big">${game.score.toLocaleString()}</p>
-    ${isBest ? '<p><b class="mint">New all-time high.</b></p>' : `<p class="fine">All-time high: ${best.score.toLocaleString()}</p>`}
+    ${isBest ? '<p><b class="you">New all-time high.</b></p>' : `<p class="fine">All-time high: ${best.score.toLocaleString()}</p>`}
     <p>Reached wallet ${game.wallet} · ${game.totalWords} words remembered</p>
     <div class="actions"><button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button></div>`);
 }

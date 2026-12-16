@@ -10,6 +10,12 @@ bugs turn into grey bricked cells). Three cracks or a top-out ends the game. Kee
 theme light: short punny labels, never walls of text. Do not reference or imitate any
 existing commercial falling-block game's name, art, music, or look.
 
+Visual rule: colour carries state only (blue = yours, red = hacker bugs, grey =
+bricked) on plain neutrals and system type. Every animation or flourish must
+communicate a state change; no decorative paper textures, eyebrow labels, monospace
+furniture, chunky offset shadows, gradients, or emoji. Copy stays plain except for the
+punchlines.
+
 Static site, no build, no dependencies. Vanilla ES modules in `docs/`, published by
 GitHub Pages from `main` → `/docs`.
 
