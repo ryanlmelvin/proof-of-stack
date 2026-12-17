@@ -4,6 +4,7 @@ import {
   COLS, ROWS, CHAIN_LEN, emptyBoard, newGame, resolveLock, bugLines, makePiece, rotate,
   hardDrop, hold, tick, snapshot, restore, ghostDanger, move, wordsNeeded, LOCK_DELAY,
 } from '../docs/game.js';
+import * as G from '../docs/game.js';
 
 const P = (k, id = 99) => ({ k, id });
 
@@ -161,4 +162,126 @@ test('a save round-trips exactly', () => {
   hardDrop(copy);
   assert.deepEqual(copy.board, s.board);
   assert.equal(copy.piece.type, s.piece.type);
+});
+
+test('unlocking a wallet wipes the board and pays a shield bonus', () => {
+  const s = newGame(5);
+  s.words = Array(G.wordsNeeded(1) - 1).fill('x');
+  fillRow(s.board, ROWS - 1, 0);
+  s.board[ROWS - 2][5] = P('p');
+  s.piece = { type: 'I3', box: 1, cells: [[0, 0]], bug: -1, x: 0, y: 3 };
+  const before = s.score;
+  hardDrop(s);
+  assert.equal(s.wallet, 2);
+  assert.equal(s.board.every((row) => row.every((c) => c === null)), true);
+  assert.ok(s.score - before >= G.walletBonus(1, 3));
+});
+
+test('pieces that clear nothing bring a hacker attack that pushes the stack up', () => {
+  const s = newGame(11);
+  s.attack = 1;
+  s.board[ROWS - 1][0] = P('p');
+  s.piece = { type: 'I3', box: 1, cells: [[0, 0]], bug: -1, x: 7, y: 3 };
+  hardDrop(s);
+  assert.equal(s.attack, G.attackEvery(1));
+  assert.equal(s.board[ROWS - 2][0]?.k, 'p');
+  assert.equal(s.board[ROWS - 2][7]?.k, 'p');
+  const bottom = s.board[ROWS - 1];
+  assert.equal(bottom.filter((c) => c === null).length, 1);
+  assert.ok(bottom.filter((c) => c?.k === 'b').length <= 1);
+  assert.ok(s.events.some((e) => e.type === 'attack'));
+});
+
+test('an attack row never finishes a line of four on its own', () => {
+  for (let seed = 1; seed <= 200; seed += 1) {
+    const s = newGame(seed);
+    for (let i = 0; i < 3; i += 1) for (let x = 0; x < COLS; x += 2) s.board[ROWS - 1 - i][x] = P('b');
+    G.raiseRow(s);
+    assert.equal(bugLines(s.board).some((l) => l.cells.length >= CHAIN_LEN), false, `seed ${seed}`);
+  }
+});
+
+test('clearing two rows at once resets the attack countdown', () => {
+  const s = newGame(3);
+  s.attack = 2;
+  fillRow(s.board, ROWS - 1, 0);
+  fillRow(s.board, ROWS - 2, 0);
+  s.piece = { type: 'I3', box: 2, cells: [[0, 0], [0, 1]], bug: -1, x: 0, y: 3 };
+  hardDrop(s);
+  assert.equal(s.attack, G.attackEvery(1));
+});
+
+test('catching five bugs earns an Airdrop that clears the row it lands in', () => {
+  const s = newGame(8);
+  s.caught = G.CATCH_FOR_AIRDROP - 4;
+  fillRow(s.board, ROWS - 1, 0);
+  for (let x = 1; x <= 7; x += 2) s.board[ROWS - 1][x] = P('b');
+  s.board[ROWS - 2][4] = P('p');
+  s.piece = { type: 'I3', box: 1, cells: [[0, 0]], bug: -1, x: 0, y: 3 };
+  hardDrop(s);
+  assert.equal(s.piece.type, G.AIRDROP);
+  assert.equal(s.queue.length, 2);
+  assert.equal(s.caught, 0);
+  const words = s.words.length;
+  s.piece.x = 0;
+  hardDrop(s);
+  assert.equal(s.words.length, words + 1);
+  assert.equal(s.board.every((row) => row.every((c) => c === null)), true);
+  assert.equal(s.queue.length, 2);
+});
+
+test('an old save gains the new fields', () => {
+  const s = newGame(2);
+  const old = JSON.parse(snapshot(s));
+  old.schema = 1; delete old.attack; delete old.caught; delete old.attacks; old.need = 24;
+  const r = restore(JSON.stringify(old));
+  assert.equal(r.attack, G.attackEvery(1));
+  assert.equal(r.need, 12);
+  assert.equal(r.caught, 0);
+});
+
+// A simple greedy player: tries every column and rotation, prefers low, flat, hole-free stacks.
+function botMove(s) {
+  let bestScore = Infinity;
+  let best = null;
+  const p = s.piece;
+  let cells = p.cells;
+  for (let r = 0; r < 4; r += 1) {
+    for (let x = -2; x < COLS; x += 1) {
+      if (G.collides(s.board, cells, x, p.y)) continue;
+      let y = p.y;
+      while (!G.collides(s.board, cells, x, y + 1)) y += 1;
+      const res = resolveLock(s.board, { ...p, cells, x, y });
+      let cost = res.cracks.length * 1000 - res.cleared.length * 30;
+      for (let cx = 0; cx < COLS; cx += 1) {
+        let seen = false;
+        for (let cy = 0; cy < ROWS; cy += 1) {
+          if (res.board[cy][cx]) { if (!seen) { cost += (ROWS - cy) * 1.5; seen = true; } } else if (seen) cost += 12;
+        }
+      }
+      if (cost < bestScore) { bestScore = cost; best = { r, x }; }
+    }
+    cells = G.rotateCells(cells, p.box, 1);
+  }
+  return best;
+}
+
+test('a greedy bot plays whole games without breaking the rules', () => {
+  for (let seed = 1; seed <= 12; seed += 1) {
+    const s = newGame(seed * 7919);
+    let pieces = 0;
+    while (!s.over && pieces < 3000) {
+      const m = botMove(s);
+      if (m) {
+        for (let i = 0; i < m.r; i += 1) s.piece.cells = G.rotateCells(s.piece.cells, s.piece.box, 1);
+        s.piece.x = m.x;
+      }
+      hardDrop(s);
+      pieces += 1;
+      assert.equal(s.board.length, ROWS);
+      assert.ok(s.queue.length >= 2 && s.queue.length <= 4);
+      assert.ok(s.attack >= 1 && s.attack <= G.attackEvery(1));
+      s.events.length = 0;
+    }
+  }
 });

@@ -8,6 +8,7 @@
   --you-dark: #1A3FA8;
   --hacker: #E0262F;
   --hacker-text: #B8141D;
+  --reward-text: #8F6200;
   --scrim: rgba(228, 230, 234, 0.88);
   color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
@@ -25,6 +26,7 @@
   --you-dark: #8FB0FF;
   --hacker: #F0444C;
   --hacker-text: #FF6B70;
+  --reward-text: #E0A93A;
   --scrim: rgba(18, 20, 24, 0.88);
   color-scheme: dark;
   }
@@ -39,6 +41,7 @@
   --you-dark: #8FB0FF;
   --hacker: #F0444C;
   --hacker-text: #FF6B70;
+  --reward-text: #E0A93A;
   --scrim: rgba(18, 20, 24, 0.88);
   color-scheme: dark;
 }
@@ -133,6 +136,7 @@ a { color: var(--you-dark); text-underline-offset: 3px; }
 .rules li { margin: 6px 0; line-height: 1.35; }
 .you { color: var(--you); }
 .hacker { color: var(--hacker-text); }
+.reward { color: var(--reward-text); }
 
 
 .phrase { min-width: 0; padding: 0 2px 6px; }

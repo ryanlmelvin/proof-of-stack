@@ -128,6 +128,8 @@ export const sfx = {
   },
   honeypot() { [0, 7, 12, 19].forEach((semi, i) => tone(880 * 2 ** (semi / 12), { at: 0.25 + i * 0.05, dur: 0.12, type: 'sine', gain: 0.06 })); },
   crack() { tone(300, { dur: 0.45, type: 'sawtooth', gain: 0.1, slide: -240 }); tone(90, { dur: 0.3, type: 'square', gain: 0.08 }); },
+  attack() { tone(70, { dur: 0.35, type: 'sawtooth', gain: 0.1, slide: 90 }); tone(196, { at: 0.12, dur: 0.1, type: 'square', gain: 0.06 }); tone(185, { at: 0.24, dur: 0.14, type: 'square', gain: 0.06 }); },
+  airdrop() { [0, 5, 9, 12, 17].forEach((semi, i) => tone(660 * 2 ** (semi / 12), { at: i * 0.06, dur: 0.1, type: 'triangle', gain: 0.07 })); },
   wallet() { [0, 4, 7, 12, 7, 12].forEach((semi, i) => tone(523 * 2 ** (semi / 12), { at: i * 0.09, dur: 0.14, type: 'triangle', gain: 0.09 })); },
   over() { [0, -3, -7, -12].forEach((semi, i) => tone(330 * 2 ** (semi / 12), { at: i * 0.16, dur: 0.22, type: 'triangle', gain: 0.1 })); },
 };

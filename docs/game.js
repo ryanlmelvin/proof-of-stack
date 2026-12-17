@@ -9,7 +9,9 @@ export const CHAIN_LEN = 4;
 export const LOCK_DELAY = 500;
 export const MAX_RESETS = 12;
 export const MAX_FIREWALL = 3;
-export const SAVE_SCHEMA = 1;
+export const SAVE_SCHEMA = 2;
+export const AIRDROP = 'A1';
+export const CATCH_FOR_AIRDROP = 5;
 
 // Cells are [x, y] inside a square box of size `box`. Order matters: the bug
 // index refers to a cell, and rotation keeps cell order.
@@ -25,6 +27,8 @@ export const SHAPES = {
   L4: { box: 3, cells: [[2, 0], [0, 1], [1, 1], [2, 1]] },
   P5: { box: 3, cells: [[0, 0], [1, 0], [0, 1], [1, 1], [0, 2]] },
   U5: { box: 3, cells: [[0, 0], [2, 0], [0, 1], [1, 1], [2, 1]] },
+  // The reward piece: one gold block that clears whatever row it lands in.
+  A1: { box: 1, cells: [[0, 0]] },
 };
 const BASIC = ['I3', 'V3', 'I4', 'O4', 'T4', 'S4', 'Z4', 'J4', 'L4'];
 const ADVANCED = [...BASIC, 'P5', 'U5'];
@@ -41,8 +45,14 @@ export const WORDS = [
 export const SCORE_ROWS = [0, 100, 300, 600, 1000, 1500];
 export const HOLD_FEE = 10;
 
-export function wordsNeeded(wallet) { return wallet >= 3 ? 24 : 12; }
-export function gravityMs(wallet) { return Math.max(120, 800 * 0.85 ** (wallet - 1)); }
+export function wordsNeeded() { return 12; }
+/** Each wallet starts faster than the last, and speeds up with every word recovered. */
+export function gravityMs(wallet, words = 0) {
+  return Math.max(90, 720 * 0.86 ** (wallet - 1) * 0.98 ** words);
+}
+/** Pieces that clear nothing before the hacker pushes a row up from below. */
+export function attackEvery(wallet) { return Math.max(6, 11 - wallet); }
+export function walletBonus(wallet, firewall) { return 250 * wallet * firewall; }
 export function bugsPerTen(wallet) { return Math.min(6, 2 + wallet); }
 
 export function rand(s) {
@@ -83,6 +93,9 @@ export function newGame(seed = Date.now()) {
     totalWords: 0,
     wordOrder: [],
     firewall: MAX_FIREWALL,
+    attack: attackEvery(1),
+    caught: 0,
+    attacks: 0,
     combo: 0,
     serial: 0,
     gravAcc: 0,
@@ -138,7 +151,7 @@ function resetLock(s) {
 
 function spawn(s, piece) {
   s.piece = piece || s.queue.shift();
-  if (!piece) s.queue.push(makePiece(s));
+  while (s.queue.length < 2) s.queue.push(makePiece(s));
   placeAtSpawn(s.piece);
   resetLock(s);
   if (collides(s.board, s.piece.cells, s.piece.x, s.piece.y)) endGame(s, 'rug');
@@ -183,8 +196,8 @@ export function bugLines(board) {
 }
 
 /**
- * Lock a piece into a copy of the board: place, clear rows, collapse, then
- * brick every line of CHAIN_LEN or more bugs. Used for real locks and for the
+ * Lock a piece into a copy of the board: place, clear rows (full ones, plus the
+ * row an Airdrop lands in), collapse, then brick every line of CHAIN_LEN or more bugs. Used for real locks and for the
  * ghost's danger warning.
  */
 export function resolveLock(board, piece, id = 0) {
@@ -193,13 +206,14 @@ export function resolveLock(board, piece, id = 0) {
     b[piece.y + cy][piece.x + cx] = { k: i === piece.bug ? 'b' : 'p', id };
   });
   const cleared = [];
-  for (let y = 0; y < ROWS; y += 1) if (b[y].every(Boolean)) cleared.push(y);
+  const air = piece.type === AIRDROP ? piece.y + piece.cells[0][1] : -1;
+  for (let y = 0; y < ROWS; y += 1) if (y === air || b[y].every(Boolean)) cleared.push(y);
   let honeypot = false;
   let bugsCleared = 0;
   if (cleared.length) {
     honeypot = bugLines(b).some((line) => line.cells.length === CHAIN_LEN - 1
       && line.cells.some(([, y]) => cleared.includes(y)));
-    for (const y of cleared) bugsCleared += b[y].filter((c) => c.k === 'b').length;
+    for (const y of cleared) bugsCleared += b[y].filter((c) => c?.k === 'b').length;
     const kept = b.filter((_, y) => !cleared.includes(y));
     while (kept.length < ROWS) kept.unshift(Array(COLS).fill(null));
     b = kept;
@@ -308,7 +322,7 @@ export function hold(s) {
 export function tick(s, dt) {
   if (s.over) return;
   s.gravAcc += dt;
-  const interval = gravityMs(s.wallet);
+  const interval = gravityMs(s.wallet, s.words.length);
   while (s.gravAcc >= interval) {
     s.gravAcc -= interval;
     if (grounded(s)) break;
@@ -359,16 +373,59 @@ export function lock(s) {
     s.events.push({ type: 'crack', ...crack, stolen, firewall: s.firewall });
   }
   if (s.firewall <= 0) return endGame(s, 'drained');
-  if (s.board.slice(0, HIDDEN).some((row) => row.some(Boolean))) return endGame(s, 'rug');
+  if (toppedOut(s)) return endGame(s, 'rug');
+  s.caught += r.bugsCleared;
   if (s.words.length >= s.need) {
-    s.events.push({ type: 'wallet', wallet: s.wallet, words: s.words.slice(0, s.need) });
+    // Wallet unlocked: bonus for surviving shields, a clean board, a faster round.
+    const bonus = walletBonus(s.wallet, s.firewall);
+    s.score += bonus;
+    s.events.push({ type: 'wallet', wallet: s.wallet, words: s.words.slice(0, s.need), bonus });
     s.wallet += 1;
     s.need = wordsNeeded(s.wallet);
     s.words = [];
+    s.board = emptyBoard();
     s.firewall = Math.min(MAX_FIREWALL, s.firewall + 1);
+    s.attack = attackEvery(s.wallet);
+  } else if (lines >= 2) {
+    s.attack = attackEvery(s.wallet);
+  } else if (!lines) {
+    s.attack -= 1;
+    if (s.attack <= 0) {
+      raiseRow(s);
+      s.attack = attackEvery(s.wallet);
+      if (toppedOut(s)) return endGame(s, 'rug');
+    }
+  }
+  while (s.caught >= CATCH_FOR_AIRDROP) {
+    s.caught -= CATCH_FOR_AIRDROP;
+    s.queue.unshift(makePiece(s, AIRDROP, -1));
+    s.events.push({ type: 'airdrop' });
   }
   s.holdUsed = false;
   spawn(s);
+}
+
+function toppedOut(s) {
+  return s.board.slice(0, HIDDEN).some((row) => row.some(Boolean));
+}
+
+/**
+ * The hacker's attack: push the whole stack up one row. The new bottom row is
+ * bricked cells with one gap and, where it cannot finish a line of four, one bug.
+ */
+export function raiseRow(s) {
+  const gap = Math.floor(rand(s) * COLS);
+  const row = Array.from({ length: COLS }, (_, x) => (x === gap ? null : { k: 'x', id: 0 }));
+  const board = [...s.board.slice(1), row];
+  const columns = shuffle(s, row.map((_, x) => x).filter((x) => x !== gap));
+  for (const x of columns) {
+    row[x] = { k: 'b', id: 0 };
+    if (!bugLines(board).some((line) => line.cells.length >= CHAIN_LEN)) break;
+    row[x] = { k: 'x', id: 0 };
+  }
+  s.board = board;
+  s.attacks += 1;
+  s.events.push({ type: 'attack', gap });
 }
 
 /** A JSON-safe copy without transient events. */
@@ -378,8 +435,16 @@ export function snapshot(s) {
 
 export function restore(json) {
   const s = JSON.parse(json);
-  if (!s || s.schema !== SAVE_SCHEMA || !Array.isArray(s.board) || s.board.length !== ROWS || !s.piece) {
+  if (!s || ![1, SAVE_SCHEMA].includes(s.schema) || !Array.isArray(s.board) || s.board.length !== ROWS || !s.piece) {
     throw new Error('Unrecognized save');
+  }
+  if (s.schema === 1) {
+    // Saves from before hacker attacks and Airdrops.
+    s.schema = SAVE_SCHEMA;
+    s.need = wordsNeeded(s.wallet);
+    s.attack = attackEvery(s.wallet);
+    s.caught = 0;
+    s.attacks = 0;
   }
   s.events = [];
   return s;

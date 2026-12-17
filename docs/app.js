@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.4.0';
+const RELEASE = '2.0.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -10,7 +10,7 @@ const store = {
   del(k) { try { localStorage.removeItem(KEY + k); } catch { /* Nothing to remove. */ } },
 };
 
-// Colour carries state only: blue is yours, red is the hacker's, grey is bricked.
+// Colour carries state only: blue is yours, red is the hacker's, grey is bricked, gold is a reward.
 const LIGHT = {
   bg: '#E4E6EA', ink: '#111318', inkSoft: '#5B606B', line: '#C4C8D0', well: '#FFFFFF',
   mint: '#2457E6', mintDark: '#1A3FA8', mintText: '#1A3FA8', coral: '#E0262F', coralDark: '#B8141D',
@@ -66,6 +66,8 @@ function layout() {
   L.hold = { x: L.railX, y: L.wellY + label, w: L.railW, h: L.railW };
   const nextTop = L.hold.y + L.hold.h + label + c * 0.5;
   L.next = [0, 1].map((i) => ({ x: L.railX, y: nextTop + i * (L.railW * 0.85 + c * 0.25), w: L.railW, h: L.railW * 0.85 }));
+  const lastNext = L.next[L.next.length - 1];
+  L.info = { x: L.railX, y: lastNext.y + lastNext.h + c * 0.6, w: L.railW };
   render(performance.now());
 }
 new ResizeObserver(layout).observe(stage);
@@ -82,7 +84,7 @@ function drawCell(x, y, s, kind, alpha = 1) {
   const r = s * 0.14;
   const w = s - pad * 2;
   ctx.globalAlpha = alpha;
-  ctx.fillStyle = kind === 'b' ? C.coral : kind === 'x' ? C.brick : C.mint;
+  ctx.fillStyle = kind === 'b' ? C.coral : kind === 'x' ? C.brick : kind === 'g' ? C.gold : C.mint;
   rr(x + pad, y + pad, w, w, r); ctx.fill();
   const cx = x + s / 2;
   const cy = y + s / 2;
@@ -105,6 +107,20 @@ function drawCell(x, y, s, kind, alpha = 1) {
       ctx.fillStyle = C.hood;
       ctx.beginPath(); ctx.arc(cx, cy, s * 0.18, 0, Math.PI * 2); ctx.fill();
     }
+  } else if (kind === 'g' && s >= 12) {
+    // A tiny parachute crate: the Airdrop.
+    ctx.fillStyle = '#FFFFFF';
+    ctx.beginPath();
+    ctx.arc(cx, cy - s * 0.04, s * 0.26, Math.PI, 0);
+    ctx.closePath();
+    ctx.fill();
+    ctx.strokeStyle = '#FFFFFF';
+    ctx.lineWidth = Math.max(1, s * 0.045);
+    ctx.beginPath();
+    ctx.moveTo(cx - s * 0.26, cy - s * 0.04); ctx.lineTo(cx, cy + s * 0.2);
+    ctx.lineTo(cx + s * 0.26, cy - s * 0.04);
+    ctx.stroke();
+    ctx.fillRect(cx - s * 0.08, cy + s * 0.14, s * 0.16, s * 0.14);
   } else if (kind === 'x' && s >= 14) {
     ctx.strokeStyle = C.crack;
     ctx.lineWidth = Math.max(1, s * 0.06);
@@ -198,7 +214,7 @@ function drawBoardCells(board) {
 }
 
 function drawPieceCells(piece, ox, oy, s, { clipTop = true, alpha = 1 } = {}) {
-  const cells = piece.cells.map(([cx, cy], i) => ({ x: ox + cx * s, y: oy + cy * s, k: i === piece.bug ? 'b' : 'p', cx, cy }));
+  const cells = piece.cells.map(([cx, cy], i) => ({ x: ox + cx * s, y: oy + cy * s, k: piece.type === G.AIRDROP ? 'g' : i === piece.bug ? 'b' : 'p', cx, cy }));
   const visible = (c) => !clipTop || c.y >= L.wellY - 0.5;
   for (const c of cells) if (visible(c)) drawCell(c.x, c.y, s, c.k, alpha);
   for (const a of cells) {
@@ -216,6 +232,15 @@ function drawPieceCells(piece, ox, oy, s, { clipTop = true, alpha = 1 } = {}) {
 function drawGhost(now) {
   const p = game.piece;
   const gy = G.ghostY(game);
+  if (p.type === G.AIRDROP) {
+    // Show the whole row the Airdrop will clear.
+    const [, y] = cellXY(0, gy);
+    if (y >= L.wellY - 0.5) {
+      ctx.fillStyle = 'rgba(201, 138, 0, 0.2)';
+      ctx.fillRect(L.wellX, y, G.COLS * L.cell, L.cell);
+    }
+    return;
+  }
   if (gy === p.y) return;
   const danger = G.ghostDanger(game);
   const s = L.cell;
@@ -272,12 +297,41 @@ function drawRail() {
   }
   if (game) {
     drawMini(game.hold, L.hold, game.holdUsed);
-    game.queue.forEach((p, i) => drawMini(p, L.next[i], false));
+    game.queue.slice(0, L.next.length).forEach((p, i) => drawMini(p, L.next[i], false));
+    drawInfo();
+  }
+}
+
+function drawInfo() {
+  // Beside the board: how close the hacker's next attack is, and progress to an Airdrop.
+  const { x, y } = L.info;
+  const small = Math.round(L.label * 0.72);
+  const big = Math.round(L.label * 0.95);
+  const soon = game.attack <= 2;
+  ctx.textAlign = 'left';
+  ctx.textBaseline = 'top';
+  ctx.font = `600 ${small}px system-ui, sans-serif`;
+  ctx.fillStyle = C.inkSoft;
+  ctx.fillText('Attack in', x + 2, y);
+  ctx.font = `700 ${big}px system-ui, sans-serif`;
+  ctx.fillStyle = soon ? C.coralDark : C.ink;
+  ctx.fillText(`${game.attack} ${game.attack === 1 ? 'piece' : 'pieces'}`, x + 2, y + small * 1.3);
+  const y2 = y + small * 1.3 + big * 1.9;
+  ctx.font = `600 ${small}px system-ui, sans-serif`;
+  ctx.fillStyle = C.inkSoft;
+  ctx.fillText('Airdrop', x + 2, y2);
+  const d = Math.max(6, Math.min(12, (L.railW - 4) / G.CATCH_FOR_AIRDROP - 4));
+  for (let i = 0; i < G.CATCH_FOR_AIRDROP; i += 1) {
+    const px = x + 2 + i * (d + 4);
+    const py = y2 + small * 1.45;
+    rr(px, py, d, d, 2);
+    if (i < game.caught) { ctx.fillStyle = C.gold; ctx.fill(); }
+    else { ctx.strokeStyle = C.line; ctx.lineWidth = 1.5; ctx.stroke(); }
   }
 }
 
 // ---------- Effects ----------
-const fx = { rows: [], parts: [], pops: [], flashes: [], shake: 0, shakeAt: 0, vignette: -1 };
+const fx = { rows: [], parts: [], pops: [], flashes: [], shake: 0, shakeAt: 0, vignette: -1, rise: -1, wipe: -1 };
 
 function shake(amount, now) {
   if (reduceMotion.matches) return;
@@ -369,8 +423,23 @@ function render(now) {
     ctx.beginPath();
     ctx.rect(L.wellX - 2, L.wellY - 2, ww + 4, wh + 4);
     ctx.clip();
+    // After an attack the stack slides up one row into place.
+    let lift = 0;
+    if (fx.rise >= 0) {
+      const t = (now - fx.rise) / 160;
+      if (t >= 1 || reduceMotion.matches) fx.rise = -1;
+      else lift = (1 - t) * s;
+    }
+    ctx.translate(0, lift);
     drawThreats(game.board);
     drawBoardCells(game.board);
+    ctx.translate(0, -lift);
+    if (fx.wipe >= 0) {
+      // The board was wiped: a brief blue wash over the well fades out.
+      const t = (now - fx.wipe) / 450;
+      if (t >= 1) fx.wipe = -1;
+      else { ctx.fillStyle = `rgba(36, 87, 230, ${0.35 * (1 - t)})`; ctx.fillRect(L.wellX, L.wellY, ww, wh); }
+    }
     if (!game.over && mode !== 'title') {
       drawGhost(now);
       const [px, py] = cellXY(game.piece.x, game.piece.y);
@@ -446,9 +515,13 @@ function vibrate(pattern) {
 }
 
 const GAME_OVER = {
-  rug: ['Rug pulled.', 'Your stack hit the ceiling.'],
-  drained: ['Wallet drained.', 'Funds are safu. (They are not.)'],
+  rug: ['Rug pulled.', ['Your stack hit the ceiling.', 'Number go up. Too far up.', 'What goes up stays up, apparently.']],
+  drained: ['Wallet drained.', ['Funds are safu. (They are not.)', 'The hacker says thanks.', 'It was a good password. For the hacker.']],
 };
+const WALLET_LINES = [
+  'Have you tried writing it down?', 'Maybe a sticky note this time.', 'Do not post it in the group chat.',
+  'Now forget this one too.', 'Your memory is fine. It is the wallets.', 'One more. What could go wrong?',
+];
 
 function handleEvents(now) {
   const events = game.events.splice(0);
@@ -518,7 +591,21 @@ function handleEvents(now) {
         sfx.wallet();
         burst(midX, L.wellY + s * 6, C.gold, 40, now);
         pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintText, size: 0.8, dur: 2600, now });
-        pop('Have you tried writing it down?', midX, L.wellY + s * 7.5, { color: C.ink, size: 0.42, dur: 2600, now });
+        pop(WALLET_LINES[(e.wallet - 1) % WALLET_LINES.length], midX, L.wellY + s * 7.5, { color: C.ink, size: 0.42, dur: 2600, now });
+        if (e.bonus) pop(`Shield bonus +${e.bonus.toLocaleString()}`, midX, L.wellY + s * 8.5, { color: C.gold, size: 0.5, dur: 2600, now });
+        fx.wipe = now;
+        break;
+      case 'attack': {
+        sfx.attack();
+        vibrate([40, 40, 40]);
+        shake(5, now);
+        fx.rise = now;
+        pop('Hacker attack!', midX, L.wellY + s * (G.VISIBLE_ROWS - 2.2), { color: C.coralDark, size: 0.6, dur: 1300, now });
+        break;
+      }
+      case 'airdrop':
+        sfx.airdrop();
+        pop('Airdrop!', L.next[0].x + L.next[0].w / 2, L.next[0].y, { color: C.gold, size: 0.55, dur: 1500, now });
         break;
       case 'over':
         gameOver(e.reason);
@@ -599,9 +686,10 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.</li>
-  <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
-  <li>3 cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
+  <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet and wipe the board.</li>
+  <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word. 3 cracks and it's drained.</li>
+  <li>Every few pieces the hacker shoves up a row from below. Clearing rows holds it off.</li>
+  <li>Clear a row to catch the red blocks in it. Catch 5 and you get an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
 </ul>`;
 
 function controlsHint() {
@@ -635,7 +723,8 @@ function showPaused() {
 }
 
 function showOver(reason, isBest) {
-  const [title, sub] = GAME_OVER[reason] || GAME_OVER.rug;
+  const [title, subs] = GAME_OVER[reason] || GAME_OVER.rug;
+  const sub = subs[Math.floor(Math.random() * subs.length)];
   card(`<h2>${title}</h2>
     <p class="tagline">${sub}</p>
     <p class="big">${game.score.toLocaleString()}</p>

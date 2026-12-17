@@ -74,13 +74,14 @@
       </div>
       <h3>How to play</h3>
       <ul class="rules">
-        <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.</li>
-        <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
-        <li>Three cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
+        <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet. That wipes the board, and the next wallet is faster.</li>
+        <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word. Three cracks and it's drained.</li>
+        <li>Every few pieces the hacker shoves up a row from below. Only pieces that clear nothing count, and clearing two rows at once restarts the count.</li>
+        <li>Clear a row to catch the red blocks in it. Catch 5 and you get an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
       </ul>
       <p class="controls touch-only">Drag to move. Tap to rotate. Flick down to drop. Flick up (or tap the HODL box) to hold.</p>
       <p class="controls">Keys: ← → move, ↓ soft drop, ↑ or X rotate, Z rotate back, Space drop, C hold, P pause.</p>
-      <p class="fine">Clear a row through a line of three red blocks for a <b>Honeypot</b> (double points). Red shading shows where a fourth would crack you. Holding costs a small gas fee. The ghost turns red when a drop would crack.</p>
+      <p class="fine">Clear a row through a line of three red blocks for a <b>Honeypot</b> (double points). Red shading shows where a fourth would crack you. Holding costs a small gas fee. The ghost turns red when a drop would crack. Shields left when you unlock a wallet pay a bonus, and you get one back.</p>
       <div class="menu-actions">
         <button type="button" id="new-game-button" class="chip">New game</button>
       </div>
