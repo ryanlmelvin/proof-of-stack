@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.2.3';
+const RELEASE = '1.3.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -11,11 +11,19 @@ const store = {
 };
 
 // Colour carries state only: blue is yours, red is the hacker's, grey is bricked.
-const C = {
+const LIGHT = {
   bg: '#E4E6EA', ink: '#111318', inkSoft: '#5B606B', line: '#C4C8D0', well: '#FFFFFF',
-  mint: '#2457E6', mintDark: '#1A3FA8', coral: '#E0262F', coralDark: '#B8141D',
-  brick: '#6B6F78', brickDark: '#4A4D55', gold: '#C98A00',
+  mint: '#2457E6', mintDark: '#1A3FA8', mintText: '#1A3FA8', coral: '#E0262F', coralDark: '#B8141D',
+  brick: '#6B6F78', brickDark: '#4A4D55', crack: '#B5B8BF', gold: '#C98A00', hood: '#111318',
+  ghostLine: 'rgba(17, 19, 24, 0.3)', ghostFill: 'rgba(17, 19, 24, 0.04)', flash: '255, 255, 255',
 };
+const DARK = {
+  bg: '#121418', ink: '#E8EAEE', inkSoft: '#9BA1AC', line: '#343841', well: '#1D2026',
+  mint: '#3A6BF0', mintDark: '#2347B8', mintText: '#8FB0FF', coral: '#F0444C', coralDark: '#FF6B70',
+  brick: '#555963', brickDark: '#3D4048', crack: '#8A8E97', gold: '#E8A93A', hood: '#111318',
+  ghostLine: 'rgba(232, 234, 238, 0.35)', ghostFill: 'rgba(232, 234, 238, 0.05)', flash: '232, 234, 238',
+};
+const C = { ...LIGHT };
 
 const $ = (sel) => document.querySelector(sel);
 const canvas = $('#board');
@@ -81,7 +89,7 @@ function drawCell(x, y, s, kind, alpha = 1) {
   if (kind === 'b') {
     if (s >= 16) {
       // A tiny hooded hacker.
-      ctx.fillStyle = C.ink;
+      ctx.fillStyle = C.hood;
       ctx.beginPath();
       ctx.arc(cx, cy, s * 0.27, Math.PI, 0);
       ctx.lineTo(cx + s * 0.27, cy + s * 0.22);
@@ -90,15 +98,15 @@ function drawCell(x, y, s, kind, alpha = 1) {
       ctx.fill();
       ctx.fillStyle = '#FFFFFF';
       ctx.beginPath(); ctx.ellipse(cx, cy + s * 0.03, s * 0.16, s * 0.13, 0, 0, Math.PI * 2); ctx.fill();
-      ctx.fillStyle = C.ink;
+      ctx.fillStyle = C.hood;
       ctx.beginPath(); ctx.arc(cx - s * 0.065, cy + s * 0.02, s * 0.035, 0, Math.PI * 2); ctx.fill();
       ctx.beginPath(); ctx.arc(cx + s * 0.065, cy + s * 0.02, s * 0.035, 0, Math.PI * 2); ctx.fill();
     } else {
-      ctx.fillStyle = C.ink;
+      ctx.fillStyle = C.hood;
       ctx.beginPath(); ctx.arc(cx, cy, s * 0.18, 0, Math.PI * 2); ctx.fill();
     }
   } else if (kind === 'x' && s >= 14) {
-    ctx.strokeStyle = '#B5B8BF';
+    ctx.strokeStyle = C.crack;
     ctx.lineWidth = Math.max(1, s * 0.06);
     ctx.beginPath();
     ctx.moveTo(cx - s * 0.2, cy - s * 0.25); ctx.lineTo(cx, cy - s * 0.02);
@@ -123,7 +131,7 @@ function drawChainLink(x, y, s, dx = 0, dy = 1) {
   // A bold chain link joining two touching bugs in a line: the hacker's chain.
   const cx = x + s / 2 + (dx * s) / 2;
   const cy = y + s / 2 + (dy * s) / 2;
-  ctx.strokeStyle = C.ink;
+  ctx.strokeStyle = C.hood;
   ctx.lineWidth = Math.max(2, s * 0.1);
   ctx.beginPath();
   ctx.ellipse(cx, cy, s * 0.22, s * 0.12, Math.atan2(dy, dx), 0, Math.PI * 2);
@@ -213,8 +221,8 @@ function drawGhost(now) {
   const s = L.cell;
   const pad = Math.max(1.5, s * 0.1);
   ctx.lineWidth = 2;
-  ctx.strokeStyle = danger ? C.coral : 'rgba(17, 19, 24, 0.3)';
-  ctx.fillStyle = danger ? 'rgba(224, 38, 47, 0.14)' : 'rgba(17, 19, 24, 0.04)';
+  ctx.strokeStyle = danger ? C.coral : C.ghostLine;
+  ctx.fillStyle = danger ? 'rgba(224, 38, 47, 0.14)' : C.ghostFill;
   ctx.setLineDash(danger ? [] : [4, 3]);
   let topY = Infinity;
   let midX = 0;
@@ -295,12 +303,12 @@ function drawFx(now) {
   fx.rows = fx.rows.filter((r) => now - r.t0 < 320);
   for (const r of fx.rows) {
     const t = (now - r.t0) / 320;
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.95 * (1 - t)})`;
+    ctx.fillStyle = `rgba(${C.flash}, ${0.95 * (1 - t)})`;
     ctx.fillRect(L.wellX, L.wellY + r.vy * s - t * s * 0.2, G.COLS * s, s * (1 + t * 0.4));
   }
   fx.flashes = fx.flashes.filter((f) => now - f.t0 < 160);
   for (const f of fx.flashes) {
-    ctx.fillStyle = `rgba(255, 255, 255, ${0.55 * (1 - (now - f.t0) / 160)})`;
+    ctx.fillStyle = `rgba(${C.flash}, ${0.55 * (1 - (now - f.t0) / 160)})`;
     for (const [x, y] of f.cells) {
       if (y < G.HIDDEN) continue;
       const [px, py] = cellXY(x, y);
@@ -472,7 +480,7 @@ function handleEvents(now) {
           fx.rows.push({ vy, t0: now });
           const rowY = L.wellY + vy * s + s / 2;
           burst(midX, rowY, C.mint, 14, now);
-          pop(`+${e.words[i]}`, midX, rowY, { color: C.mintDark, size: 0.62, now });
+          pop(`+${e.words[i]}`, midX, rowY, { color: C.mintText, size: 0.62, now });
         });
         const topY = L.wellY + (Math.min(...e.rows) - G.HIDDEN) * s;
         if (e.honeypot) {
@@ -509,7 +517,7 @@ function handleEvents(now) {
         walletDone = true;
         sfx.wallet();
         burst(midX, L.wellY + s * 6, C.gold, 40, now);
-        pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintDark, size: 0.8, dur: 2600, now });
+        pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintText, size: 0.8, dur: 2600, now });
         pop('Have you tried writing it down?', midX, L.wellY + s * 7.5, { color: C.ink, size: 0.42, dur: 2600, now });
         break;
       case 'over':
@@ -782,6 +790,25 @@ muteButton.addEventListener('click', () => {
   store.set('muted', isMuted() ? '1' : '0');
   renderMute();
 });
+
+// Theme: auto follows the system; light or dark is forced by the menu.
+const darkQuery = matchMedia('(prefers-color-scheme: dark)');
+let themeChoice = store.get('theme') || 'auto';
+function applyTheme() {
+  const dark = themeChoice === 'dark' || (themeChoice === 'auto' && darkQuery.matches);
+  Object.assign(C, dark ? DARK : LIGHT);
+  if (themeChoice === 'auto') delete document.documentElement.dataset.theme;
+  else document.documentElement.dataset.theme = themeChoice;
+  $('meta[name="theme-color"]').content = C.bg;
+  document.querySelectorAll('[data-theme-choice]').forEach((b) => b.setAttribute('aria-pressed', String(b.dataset.themeChoice === themeChoice)));
+}
+applyTheme();
+darkQuery.addEventListener('change', applyTheme);
+document.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListener('click', () => {
+  themeChoice = b.dataset.themeChoice;
+  if (themeChoice === 'auto') store.del('theme'); else store.set('theme', themeChoice);
+  applyTheme();
+}));
 
 $('#release-id').textContent = RELEASE;
 $('#menu-button').addEventListener('click', () => {

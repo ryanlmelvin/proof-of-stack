@@ -8,8 +8,39 @@
   --you-dark: #1A3FA8;
   --hacker: #E0262F;
   --hacker-text: #B8141D;
+  --scrim: rgba(228, 230, 234, 0.88);
+  color-scheme: light;
   font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
   color: var(--ink);
+}
+/* Dark: follows the system unless the menu forces a theme. */
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+  --bg: #121418;
+  --ink: #E8EAEE;
+  --ink-soft: #9BA1AC;
+  --line: #343841;
+  --well: #1D2026;
+  --you: #3A6BF0;
+  --you-dark: #8FB0FF;
+  --hacker: #F0444C;
+  --hacker-text: #FF6B70;
+  --scrim: rgba(18, 20, 24, 0.88);
+  color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --bg: #121418;
+  --ink: #E8EAEE;
+  --ink-soft: #9BA1AC;
+  --line: #343841;
+  --well: #1D2026;
+  --you: #3A6BF0;
+  --you-dark: #8FB0FF;
+  --hacker: #F0444C;
+  --hacker-text: #FF6B70;
+  --scrim: rgba(18, 20, 24, 0.88);
+  color-scheme: dark;
 }
 * { box-sizing: border-box; }
 html { background: var(--bg); height: 100%; }
@@ -58,7 +89,7 @@ a { color: var(--you-dark); text-underline-offset: 3px; }
 .chip.icon { padding: 0; width: 38px; }
 .chip svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
 .chip-go { background: var(--you); border-color: var(--you); color: #fff; }
-.chip-go:active { background: var(--you-dark); }
+.chip-go:active { filter: brightness(0.82); }
 .chip:disabled { opacity: 0.45; }
 #mute-button .mute-x { display: none; }
 #mute-button[aria-pressed="true"] .mute-x { display: inline; }
@@ -84,7 +115,7 @@ a { color: var(--you-dark); text-underline-offset: 3px; }
 
 .overlay {
   position: absolute; inset: 0; display: flex; padding: 12px; overflow-y: auto; touch-action: pan-y;
-  background: rgba(228, 230, 234, 0.88); text-align: center;
+  background: var(--scrim); text-align: center;
 }
 .overlay[hidden] { display: none; }
 .card {
@@ -141,6 +172,9 @@ dialog p, dialog li { line-height: 1.45; font-size: 15px; }
 #menu-update p { margin: 0 0 6px; }
 details { border-top: 1px solid var(--line); padding: 8px 0; }
 summary { font-weight: 600; cursor: pointer; min-height: 32px; display: flex; align-items: center; }
+.theme-row { display: flex; align-items: center; gap: 8px; margin: 10px 0 4px; }
+.theme-row span { font-weight: 600; margin-right: 4px; }
+.theme-row .chip[aria-pressed="true"] { background: var(--you); border-color: var(--you); color: #fff; }
 #install-dialog form { margin-top: 10px; text-align: right; }
 
 @media (max-width: 360px) {
