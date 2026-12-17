@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.1.0';
+const RELEASE = '1.2.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -22,7 +22,6 @@ const canvas = $('#board');
 const ctx = canvas.getContext('2d');
 const stage = $('#stage');
 const overlay = $('#overlay');
-const phraseList = $('#phrase');
 const menuDialog = $('#menu-dialog');
 const installDialog = $('#install-dialog');
 const pauseButton = $('#pause-button');
@@ -117,15 +116,42 @@ function drawLink(x, y, s, horizontal, color) {
   ctx.fill();
 }
 
-function drawChainLink(x, y, s) {
-  // A bold chain link joining two stacked bugs: the hacker's chain.
-  const cx = x + s / 2;
-  const cy = y + s;
+const BUG_NEIGHBOURS = [[1, 0], [0, 1], [1, 1], [-1, 1]];
+
+function drawChainLink(x, y, s, dx = 0, dy = 1) {
+  // A bold chain link joining two touching bugs in a line: the hacker's chain.
+  const cx = x + s / 2 + (dx * s) / 2;
+  const cy = y + s / 2 + (dy * s) / 2;
   ctx.strokeStyle = C.ink;
   ctx.lineWidth = Math.max(2, s * 0.1);
   ctx.beginPath();
-  ctx.ellipse(cx, cy, s * 0.12, s * 0.22, 0, 0, Math.PI * 2);
+  ctx.ellipse(cx, cy, s * 0.22, s * 0.12, Math.atan2(dy, dx), 0, Math.PI * 2);
   ctx.stroke();
+}
+
+function drawThreats(board) {
+  // Shade each line of three bugs through the open cell(s) that would finish it.
+  const s = L.cell;
+  const open = (x, y) => x >= 0 && x < G.COLS && y >= 0 && y < G.ROWS && !board[y][x];
+  ctx.strokeStyle = 'rgba(224, 38, 47, 0.16)';
+  ctx.lineWidth = s * 0.92;
+  ctx.lineCap = 'round';
+  for (const line of G.bugLines(board)) {
+    if (line.cells.length !== G.CHAIN_LEN - 1) continue;
+    const [dx, dy] = line.dir;
+    const [fx, fy] = line.cells[0];
+    const [lx, ly] = line.cells[line.cells.length - 1];
+    const before = open(fx - dx, fy - dy);
+    const after = open(lx + dx, ly + dy);
+    if (!before && !after) continue;
+    const [ax, ay] = cellXY(before ? fx - dx : fx, before ? fy - dy : fy);
+    const [bx, by] = cellXY(after ? lx + dx : lx, after ? ly + dy : ly);
+    ctx.beginPath();
+    ctx.moveTo(ax + s / 2, ay + s / 2);
+    ctx.lineTo(bx + s / 2, by + s / 2);
+    ctx.stroke();
+  }
+  ctx.lineCap = 'butt';
 }
 
 function cellXY(bx, by) {
@@ -151,8 +177,13 @@ function drawBoardCells(board) {
       const below = y + 1 < G.ROWS ? board[y + 1][x] : null;
       const linkColor = c.k === 'x' ? C.brickDark : C.mintDark;
       if (right && right.id === c.id && c.id) drawLink(px, py, s, true, right.k === 'x' || c.k === 'x' ? C.brickDark : linkColor);
-      if (c.k === 'b' && below?.k === 'b') drawChainLink(px, py, s);
-      else if (below && below.id === c.id && c.id) drawLink(px, py, s, false, below.k === 'x' || c.k === 'x' ? C.brickDark : linkColor);
+      if (c.k === 'b') {
+        for (const [dx, dy] of BUG_NEIGHBOURS) {
+          const n = board[y + dy]?.[x + dx];
+          if (n?.k === 'b' && y + dy >= G.HIDDEN) drawChainLink(px, py, s, dx, dy);
+        }
+      }
+      if (below && below.id === c.id && c.id) drawLink(px, py, s, false, below.k === 'x' || c.k === 'x' ? C.brickDark : linkColor);
     }
   }
 }
@@ -325,17 +356,11 @@ function render(now) {
   rr(L.wellX - 3, L.wellY - 3, ww + 6, wh + 6, 8);
   ctx.fill();
   if (game) {
-    // Warn about any bug chain one short of a crack.
-    for (const run of G.bugRuns(game.board)) {
-      if (run.len < G.CHAIN_LEN - 1) continue;
-      const [x] = cellXY(run.x, 0);
-      ctx.fillStyle = 'rgba(224, 38, 47, 0.09)';
-      ctx.fillRect(x, L.wellY, s, wh);
-    }
     ctx.save();
     ctx.beginPath();
     ctx.rect(L.wellX - 2, L.wellY - 2, ww + 4, wh + 4);
     ctx.clip();
+    drawThreats(game.board);
     drawBoardCells(game.board);
     if (!game.over && mode !== 'title') {
       drawGhost(now);
@@ -372,37 +397,7 @@ function renderHud() {
   pips.setAttribute('aria-label', `Firewall ${game.firewall} of ${G.MAX_FIREWALL}`);
 }
 
-function renderPhrase(newCount = 0) {
-  if (!game) { phraseList.replaceChildren(); return; }
-  const items = [];
-  for (let i = 0; i < game.need; i += 1) {
-    const li = document.createElement('li');
-    const word = game.words[i];
-    if (word) {
-      const n = document.createElement('small');
-      n.textContent = i + 1;
-      li.append(n, word);
-      if (i >= game.words.length - newCount) li.classList.add('new');
-    } else {
-      li.className = 'empty';
-      li.textContent = ' ';
-      li.setAttribute('aria-hidden', 'true');
-    }
-    items.push(li);
-  }
-  phraseList.replaceChildren(...items);
-  const target = items[Math.max(0, game.words.length - 1)];
-  if (target) {
-    const offset = target.getBoundingClientRect().left - phraseList.getBoundingClientRect().left + phraseList.scrollLeft;
-    phraseList.scrollLeft = Math.max(0, offset + target.offsetWidth - phraseList.clientWidth + 8);
-  }
-}
 
-function stealChip() {
-  const filled = phraseList.querySelectorAll('li:not(.empty):not(.stolen)');
-  const li = filled[filled.length - 1];
-  if (li) li.classList.add('stolen');
-}
 
 // ---------- Events from the rules ----------
 function vibrate(pattern) {
@@ -419,9 +414,6 @@ function handleEvents(now) {
   if (!events.length) return;
   const s = L.cell;
   const midX = L.wellX + (G.COLS * s) / 2;
-  let newWords = 0;
-  let stolen = false;
-  let walletDone = false;
   let dropped = false;
   for (const e of events) {
     switch (e.type) {
@@ -436,7 +428,6 @@ function handleEvents(now) {
         fx.flashes.push({ cells: e.piece.cells.map(([x, y]) => [e.piece.x + x, e.piece.y + y]), t0: now });
         break;
       case 'clear': {
-        newWords += e.words.length;
         sfx.clear(e.rows.length, e.combo);
         vibrate([20, 30, 20]);
         e.rows.forEach((y, i) => {
@@ -457,13 +448,14 @@ function handleEvents(now) {
         break;
       }
       case 'crack': {
-        stolen = stolen || Boolean(e.stolen);
         sfx.crack();
         vibrate(200);
         shake(10, now);
         fx.vignette = now;
-        const [x, y] = cellXY(e.x, e.top);
-        burst(x + s / 2, y + s * 2, C.coral, 24, now);
+        for (const [cx, cy] of e.cells) {
+          const [x, y] = cellXY(cx, cy);
+          burst(x + s / 2, y + s / 2, C.coral, 8, now);
+        }
         pop('Cracked!', midX, L.wellY + s * 4, { color: C.coralDark, size: 0.95, dur: 1500, now });
         pop(e.stolen ? `“${e.stolen}” stolen` : 'Firewall down', midX, L.wellY + s * 5.1, { color: C.coralDark, size: 0.55, dur: 1500, now });
         pips.classList.remove('hit');
@@ -476,7 +468,6 @@ function handleEvents(now) {
         if (e.fee) pop(`−${e.fee} gas`, L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h + s * 0.3, { color: C.inkSoft, size: 0.42, dur: 900, now });
         break;
       case 'wallet':
-        walletDone = true;
         sfx.wallet();
         burst(midX, L.wellY + s * 6, C.gold, 40, now);
         pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintDark, size: 0.8, dur: 2600, now });
@@ -489,12 +480,6 @@ function handleEvents(now) {
     }
   }
   renderHud();
-  if (stolen && !walletDone) {
-    stealChip();
-    setTimeout(() => renderPhrase(0), 650);
-  } else {
-    renderPhrase(walletDone ? 0 : newWords);
-  }
   if (!game.over && events.some((e) => e.type === 'lock')) saveGame();
 }
 
@@ -518,7 +503,6 @@ function startGame() {
   fx.parts.length = 0;
   setMode('playing');
   renderHud();
-  renderPhrase();
   saveGame();
 }
 
@@ -562,8 +546,8 @@ function card(html) {
 
 const RULES = `<ul class="rules">
   <li><b class="you">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
-  <li><b class="hacker">Columns are the hacker's.</b> Red blocks are hacker bugs. Stack 4 in one column and they crack your wallet and steal a word.</li>
-  <li>3 cracks and your wallet is drained. Clear rows through bugs to patch them out.</li>
+  <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
+  <li>3 cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
 </ul>`;
 
 function controlsHint() {
@@ -828,7 +812,6 @@ const saved = loadSave();
 if (saved) {
   game = saved;
   renderHud();
-  renderPhrase();
 }
 pauseButton.disabled = true;
 showTitle(Boolean(saved));

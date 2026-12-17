@@ -159,26 +159,32 @@ export function collides(board, cells, x, y) {
   return false;
 }
 
-/** Vertical runs of bug cells: [{ x, top, len }]. */
-export function bugRuns(board) {
-  const runs = [];
-  for (let x = 0; x < COLS; x += 1) {
-    let top = -1;
-    for (let y = 0; y <= ROWS; y += 1) {
-      const isBug = y < ROWS && board[y][x]?.k === 'b';
-      if (isBug && top < 0) top = y;
-      if (!isBug && top >= 0) {
-        runs.push({ x, top, len: y - top });
-        top = -1;
+const DIRECTIONS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+
+/**
+ * Maximal straight lines of bug cells, Connect Four style: across, down, or
+ * either diagonal. Each is { dir: [dx, dy], cells: [[x, y], ...] } with 2+ cells.
+ */
+export function bugLines(board) {
+  const isBug = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS && board[y][x]?.k === 'b';
+  const lines = [];
+  for (const [dx, dy] of DIRECTIONS) {
+    for (let y = 0; y < ROWS; y += 1) {
+      for (let x = 0; x < COLS; x += 1) {
+        // Start only at the first cell of a line.
+        if (!isBug(x, y) || isBug(x - dx, y - dy)) continue;
+        const cells = [];
+        for (let cx = x, cy = y; isBug(cx, cy); cx += dx, cy += dy) cells.push([cx, cy]);
+        if (cells.length >= 2) lines.push({ dir: [dx, dy], cells });
       }
     }
   }
-  return runs;
+  return lines;
 }
 
 /**
  * Lock a piece into a copy of the board: place, clear rows, collapse, then
- * brick any bug chain of CHAIN_LEN or more. Used for real locks and for the
+ * brick every line of CHAIN_LEN or more bugs. Used for real locks and for the
  * ghost's danger warning.
  */
 export function resolveLock(board, piece, id = 0) {
@@ -191,16 +197,16 @@ export function resolveLock(board, piece, id = 0) {
   let honeypot = false;
   let bugsCleared = 0;
   if (cleared.length) {
-    honeypot = bugRuns(b).some((run) => run.len === CHAIN_LEN - 1
-      && cleared.some((y) => y >= run.top && y < run.top + run.len));
+    honeypot = bugLines(b).some((line) => line.cells.length === CHAIN_LEN - 1
+      && line.cells.some(([, y]) => cleared.includes(y)));
     for (const y of cleared) bugsCleared += b[y].filter((c) => c.k === 'b').length;
     const kept = b.filter((_, y) => !cleared.includes(y));
     while (kept.length < ROWS) kept.unshift(Array(COLS).fill(null));
     b = kept;
   }
-  const cracks = bugRuns(b).filter((run) => run.len >= CHAIN_LEN);
-  for (const run of cracks) {
-    for (let y = run.top; y < run.top + run.len; y += 1) b[y][run.x] = { k: 'x', id: b[y][run.x].id };
+  const cracks = bugLines(b).filter((line) => line.cells.length >= CHAIN_LEN);
+  for (const line of cracks) {
+    for (const [x, y] of line.cells) b[y][x] = { k: 'x', id: b[y][x].id };
   }
   return { board: b, cleared, honeypot, bugsCleared, cracks };
 }

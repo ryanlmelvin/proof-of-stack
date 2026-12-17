@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COLS, ROWS, CHAIN_LEN, emptyBoard, newGame, resolveLock, bugRuns, makePiece, rotate,
+  COLS, ROWS, CHAIN_LEN, emptyBoard, newGame, resolveLock, bugLines, makePiece, rotate,
   hardDrop, hold, tick, snapshot, restore, ghostDanger, move, wordsNeeded, LOCK_DELAY,
 } from '../docs/game.js';
 
@@ -29,7 +29,36 @@ test('four stacked bugs crack and turn into bricked cells', () => {
   const r = resolveLock(board, piece, 1);
   assert.equal(r.cracks.length, 1);
   assert.equal(r.board[ROWS - 1][2].k, 'x');
-  assert.equal(bugRuns(r.board).length, 0);
+  assert.equal(bugLines(r.board).length, 0);
+});
+
+test('four bugs in a row across crack the wallet', () => {
+  const board = emptyBoard();
+  for (let x = 1; x <= 3; x += 1) board[ROWS - 1][x] = P('b');
+  const piece = { cells: [[0, 0]], bug: 0, x: 4, y: ROWS - 1 };
+  const r = resolveLock(board, piece, 1);
+  assert.equal(r.cracks.length, 1);
+  assert.deepEqual(r.cracks[0].dir, [1, 0]);
+  assert.equal(r.board[ROWS - 1][1].k, 'x');
+});
+
+test('four bugs on either diagonal crack the wallet', () => {
+  for (const flip of [false, true]) {
+    const board = emptyBoard();
+    const col = (i) => (flip ? 6 - i : 2 + i);
+    for (let i = 0; i < 3; i += 1) board[ROWS - 1 - i][col(i)] = P('b');
+    const piece = { cells: [[0, 0]], bug: 0, x: col(3), y: ROWS - 4 };
+    const r = resolveLock(board, piece, 1);
+    assert.equal(r.cracks.length, 1, `flip=${flip}`);
+    assert.equal(r.cracks[0].cells.length, 4);
+  }
+});
+
+test('three bugs in a line plus a gap is safe', () => {
+  const board = emptyBoard();
+  for (let x = 0; x < 3; x += 1) board[ROWS - 1][x] = P('b');
+  const piece = { cells: [[0, 0]], bug: 0, x: 4, y: ROWS - 1 };
+  assert.equal(resolveLock(board, piece, 1).cracks.length, 0);
 });
 
 test('a careless clear can join two bug runs into a crack', () => {

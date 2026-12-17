@@ -4,8 +4,8 @@ Guidance for coding agents working in this repository.
 
 Proof of Stack is an original falling-blocks puzzle PWA with a deliberately dumb
 "blockchain" pun. Rows are the player's: each cleared row recovers one (silly) seed
-word. Columns are the hacker's: some pieces carry one red bug cell, and four bugs
-stacked in one column "crack" the wallet (lose a firewall pip and the last word; the
+word. Red bug cells are the hacker's: some pieces carry one, and four bugs in a
+straight line (across, down, or diagonal, Connect Four style) "crack" the wallet (lose a firewall pip and the last word; the
 bugs turn into grey bricked cells). Three cracks or a top-out ends the game. Keep the
 theme light: short punny labels, never walls of text. Do not reference or imitate any
 existing commercial falling-block game's name, art, music, or look.
@@ -31,9 +31,9 @@ HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
 
 - `docs/game.js`: the rules, pure and deterministic, no DOM. The whole state is plain JSON,
   including the seeded RNG, so saves restore exactly. Lock order: place, clear rows,
-  collapse, find bug chains, brick cracks, then wallet/game-over checks. `resolveLock`
+  collapse, find bug lines (`bugLines`), brick cracks, then wallet/game-over checks. `resolveLock`
   is also used to warn when the ghost's landing spot would crack.
-- `docs/app.js`: canvas rendering, effects, HUD, seed-phrase strip, touch and keyboard
+- `docs/app.js`: canvas rendering, effects, HUD, touch and keyboard
   input, overlays, saves (`localStorage`, keys prefixed `proof-of-stack:<path>:`).
 - `docs/audio.js`: synthesized WebAudio blips. No audio files.
 - `docs/sw.js` + `docs/sw-register.js`: offline cache and the "Update now" flow,

@@ -37,7 +37,7 @@ a { color: var(--you-dark); text-underline-offset: 3px; }
   max-width: 560px;
   margin: 0 auto;
   display: grid;
-  grid-template-rows: auto auto minmax(0, 1fr) auto;
+  grid-template-rows: auto auto minmax(0, 1fr);
   padding: 6px 8px 4px;
 }
 
@@ -103,19 +103,6 @@ a { color: var(--you-dark); text-underline-offset: 3px; }
 .you { color: var(--you); }
 .hacker { color: var(--hacker-text); }
 
-.phrase { min-width: 0; padding: 6px 0 2px; min-height: 40px; display: flex; align-items: center; }
-#phrase {
-  list-style: none; margin: 0; padding: 2px 0; display: flex; gap: 12px; overflow-x: auto; min-width: 0; flex: 1;
-  scrollbar-width: none; scroll-behavior: smooth;
-}
-#phrase::-webkit-scrollbar { display: none; }
-#phrase li { flex: none; font-size: 15px; font-weight: 600; white-space: nowrap; padding: 4px 0; }
-#phrase li small { color: var(--ink-soft); margin-right: 4px; font-size: 11px; font-weight: 500; }
-#phrase li.empty { width: 40px; border-bottom: 1.5px solid var(--line); color: transparent; }
-#phrase li.new { color: var(--you); animation: pop 0.4s; }
-#phrase li.stolen { animation: stolen 0.7s forwards; color: var(--hacker-text); }
-@keyframes pop { 0% { transform: translateY(6px); opacity: 0; } 100% { transform: none; opacity: 1; } }
-@keyframes stolen { to { transform: translateY(-14px); opacity: 0; } }
 
 dialog {
   width: min(92vw, 420px); max-height: 86dvh; overflow: auto; border: 0; border-radius: 12px;

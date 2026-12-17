@@ -46,9 +46,6 @@
         <canvas id="board" aria-label="Game board. Drag to move, tap to rotate, flick down to drop, flick up to HODL."></canvas>
         <div id="overlay" class="overlay"></div>
       </main>
-      <footer class="phrase">
-        <ol id="phrase" aria-label="Remembered secret words"></ol>
-      </footer>
       <span id="offline-status" hidden></span>
     </div>
 
@@ -65,12 +62,12 @@
       <h3>How to play</h3>
       <ul class="rules">
         <li><b class="you">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
-        <li><b class="hacker">Columns are the hacker's.</b> Red blocks are hacker bugs. Four stacked in one column crack your wallet and steal a word.</li>
-        <li>Three cracks and your wallet is drained. Clear rows through bugs to patch them out.</li>
+        <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
+        <li>Three cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
       </ul>
       <p class="controls touch-only">Drag to move. Tap to rotate. Flick down to drop. Flick up (or tap the HODL box) to hold.</p>
       <p class="controls">Keys: ← → move, ↓ soft drop, ↑ or X rotate, Z rotate back, Space drop, C hold, P pause.</p>
-      <p class="fine">Cut a chain of exactly three bugs for a <b>Honeypot</b> (double points). Holding costs a small gas fee. The ghost turns red when a drop would crack.</p>
+      <p class="fine">Clear a row through a line of three red blocks for a <b>Honeypot</b> (double points). Red shading shows where a fourth would crack you. Holding costs a small gas fee. The ghost turns red when a drop would crack.</p>
       <div class="menu-actions">
         <button type="button" id="new-game-button" class="chip">New game</button>
       </div>
