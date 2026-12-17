@@ -1,5 +1,5 @@
 import * as G from './game.js';
-import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
+import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
 const RELEASE = '1.3.0';
@@ -877,6 +877,7 @@ function frame(now) {
     G.tick(game, dt);
   }
   if (game) handleEvents(now);
+  setMusic(mode === 'playing' && game && !game.over ? (game.wallet >= 3 ? 'fast' : 'main') : null);
   render(now);
   requestAnimationFrame(frame);
 }

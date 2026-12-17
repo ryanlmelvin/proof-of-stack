@@ -11,7 +11,7 @@ const port = Number(process.env.PORT || 4340);
 const prefix = '/proof-of-stack/';
 const types = {
   '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8',
-  '.svg': 'image/svg+xml', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
+  '.svg': 'image/svg+xml', '.m4a': 'audio/mp4', '.txt': 'text/plain; charset=utf-8', '.png': 'image/png', '.webmanifest': 'application/manifest+json',
 };
 
 createServer(async (req, res) => {

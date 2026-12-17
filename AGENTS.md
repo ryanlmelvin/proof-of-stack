@@ -35,7 +35,10 @@ HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
   is also used to warn when the ghost's landing spot would crack.
 - `docs/app.js`: canvas rendering, effects, HUD, recovered-words strip, touch and keyboard
   input, overlays, saves (`localStorage`, keys prefixed `proof-of-stack:<path>:`).
-- `docs/audio.js`: synthesized WebAudio blips. No audio files.
+- `docs/audio.js`: synthesized WebAudio effects plus looping CC0 chiptune music from
+  `docs/assets/` (credits in `docs/assets/MUSIC-LICENSE.txt`): "main" for wallets 1-2,
+  "fast" from wallet 3. One master gain, so Mute silences both. Sets
+  `navigator.audioSession.type = 'playback'` so iPhones play sound on silent mode.
 - `docs/sw.js` + `docs/sw-register.js`: offline cache and the "Update now" flow,
   adapted from Plainlet. `docs/update.html` is the independent recovery page.
 

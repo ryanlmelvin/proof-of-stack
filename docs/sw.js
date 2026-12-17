@@ -8,6 +8,7 @@ const FILES = [
   './', './index.html', './styles.css', './app.js', './game.js', './audio.js', './sw-register.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  './assets/confrontation.m4a', './assets/as-fast-as-you-can.m4a',
 ];
 const APP_URLS = new Set(FILES.map((path) => new URL(path, SCOPE).href));
 

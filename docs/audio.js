@@ -1,18 +1,103 @@
-// Tiny synthesized sound effects. No audio files; the context starts on first input.
+// Sound: synthesized effects plus looping CC0 chiptune music (see assets/MUSIC-LICENSE.txt).
+// Everything runs through one master gain, so the mute button silences both.
 let ctx = null;
+let master = null;
+let sfxBus = null;
+let musicBus = null;
 let muted = false;
 
-export function setMuted(value) { muted = value; }
+const TRACKS = {
+  main: './assets/confrontation.m4a',
+  fast: './assets/as-fast-as-you-can.m4a',
+};
+const MUSIC_LEVEL = 0.32;
+const buffers = new Map();
+let wantedTrack = null;
+let playing = null; // { name, source, gain }
+
+export function setMuted(value) {
+  muted = value;
+  if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.03);
+  syncMusic();
+}
 export function isMuted() { return muted; }
 
 export function unlockAudio() {
-  if (ctx) {
-    if (ctx.state === 'suspended') ctx.resume().catch(() => {});
-    return;
+  // iOS: let Web Audio play even when the ring/silent switch is on silent.
+  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* Older Safari. */ }
+  if (!ctx) {
+    const AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext) return;
+    try { ctx = new AudioContext(); } catch { ctx = null; return; }
+    master = ctx.createGain();
+    master.gain.value = muted ? 0 : 1;
+    master.connect(ctx.destination);
+    sfxBus = ctx.createGain();
+    sfxBus.connect(master);
+    musicBus = ctx.createGain();
+    musicBus.gain.value = MUSIC_LEVEL;
+    musicBus.connect(master);
+    ctx.addEventListener?.('statechange', syncMusic);
   }
-  const AudioContext = window.AudioContext || window.webkitAudioContext;
-  if (!AudioContext) return;
-  try { ctx = new AudioContext(); } catch { ctx = null; }
+  if (ctx.state !== 'running') ctx.resume().then(syncMusic, () => {});
+  else syncMusic();
+}
+
+// Resume audio on any gesture: iOS only allows it from touchend/click, not pointerdown.
+for (const type of ['pointerdown', 'touchend', 'click', 'keydown']) {
+  document.addEventListener(type, () => { if (ctx) unlockAudio(); }, { capture: true, passive: true });
+}
+
+async function loadTrack(name) {
+  if (buffers.has(name)) return buffers.get(name);
+  const promise = (async () => {
+    const response = await fetch(TRACKS[name]);
+    if (!response.ok) throw new Error(`Music ${response.status}`);
+    const data = await response.arrayBuffer();
+    return new Promise((resolve, reject) => ctx.decodeAudioData(data, resolve, reject));
+  })();
+  buffers.set(name, promise);
+  promise.catch(() => buffers.delete(name));
+  return promise;
+}
+
+function stopPlaying(fade = 0.4) {
+  if (!playing) return;
+  const { source, gain } = playing;
+  playing = null;
+  const t = ctx.currentTime;
+  gain.gain.cancelScheduledValues(t);
+  gain.gain.setValueAtTime(gain.gain.value, t);
+  gain.gain.linearRampToValueAtTime(0, t + fade);
+  try { source.stop(t + fade + 0.05); } catch { /* Already stopped. */ }
+}
+
+async function syncMusic() {
+  if (!ctx) return;
+  const target = muted || ctx.state !== 'running' ? null : wantedTrack;
+  if (playing?.name === target) return;
+  stopPlaying();
+  if (!target) return;
+  let buffer;
+  try { buffer = await loadTrack(target); } catch { return; }
+  const stillWanted = !muted && ctx.state === 'running' && wantedTrack === target;
+  if (!stillWanted || playing) return;
+  const source = ctx.createBufferSource();
+  source.buffer = buffer;
+  source.loop = true;
+  const gain = ctx.createGain();
+  gain.gain.setValueAtTime(0, ctx.currentTime);
+  gain.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.6);
+  source.connect(gain).connect(musicBus);
+  source.start();
+  playing = { name: target, source, gain };
+}
+
+/** Choose the background track: 'main', 'fast', or null for silence. */
+export function setMusic(name) {
+  if (wantedTrack === name) return;
+  wantedTrack = name;
+  syncMusic();
 }
 
 function tone(freq, { at = 0, dur = 0.08, type = 'square', gain = 0.06, slide = 0 } = {}) {
@@ -25,7 +110,7 @@ function tone(freq, { at = 0, dur = 0.08, type = 'square', gain = 0.06, slide = 
   if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(30, freq + slide), t + dur);
   amp.gain.setValueAtTime(gain, t);
   amp.gain.exponentialRampToValueAtTime(0.0001, t + dur);
-  osc.connect(amp).connect(ctx.destination);
+  osc.connect(amp).connect(sfxBus);
   osc.start(t);
   osc.stop(t + dur + 0.02);
 }

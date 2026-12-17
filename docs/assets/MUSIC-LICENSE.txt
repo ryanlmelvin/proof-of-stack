@@ -1,0 +1,21 @@
+Confrontation
+Artist: Centurion_of_war
+Source: https://opengameart.org/content/confrontation-1
+Original audio: https://opengameart.org/sites/default/files/confrontation_2.ogg
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+Plays during wallets 1 and 2.
+
+As fast as you can (version 2.2)
+Artist: Centurion_of_war
+Source: https://opengameart.org/content/as-fast-as-you-can
+Original audio: https://opengameart.org/sites/default/files/as_fast_as_you_can_2.2_2.ogg
+License: CC0 1.0 Universal (public domain dedication)
+https://creativecommons.org/publicdomain/zero/1.0/
+Plays from wallet 3 on.
+
+Licenses verified on the submission pages: 2026-12-17.
+The bundled .m4a files are 96 kbps AAC conversions of the original Ogg
+recordings; "As fast as you can" is lowered 6 dB to match the other track.
+The compositions are unchanged. Credit is provided voluntarily; CC0 does
+not require it.
