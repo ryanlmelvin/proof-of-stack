@@ -15,16 +15,32 @@ const buffers = new Map();
 let wantedTrack = null;
 let playing = null; // { name, source, gain }
 
+let unlocked = false; // True once the player has tapped or pressed a key.
+
+function setSession(type) {
+  try { if (navigator.audioSession) navigator.audioSession.type = type; } catch { /* Older Safari. */ }
+}
+
 export function setMuted(value) {
   muted = value;
-  if (master && ctx) master.gain.setTargetAtTime(muted ? 0 : 1, ctx.currentTime, 0.03);
-  syncMusic();
+  if (muted) {
+    // Let go of the phone's audio so music or a podcast from another app keeps playing.
+    stopPlaying(0);
+    if (ctx && ctx.state === 'running') ctx.suspend().catch(() => {});
+    setSession('ambient');
+  } else if (unlocked) {
+    unlockAudio();
+  }
+  if (master && ctx) master.gain.value = muted ? 0 : 1;
 }
 export function isMuted() { return muted; }
 
 export function unlockAudio() {
+  unlocked = true;
+  // While muted, never start or resume audio: on iPhone that would pause other apps' sound.
+  if (muted) return;
   // iOS: let Web Audio play even when the ring/silent switch is on silent.
-  try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch { /* Older Safari. */ }
+  setSession('playback');
   if (!ctx) {
     const AudioContext = window.AudioContext || window.webkitAudioContext;
     if (!AudioContext) return;
