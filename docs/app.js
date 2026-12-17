@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '2.1.0';
+const RELEASE = '2.1.1';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -606,10 +606,10 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet and wipe the board.</li>
-  <li><b class="hacker">Red blocks are the hacker's.</b> If two touch side to side, the hacker attacks: a row gets shoved up from below.</li>
-  <li>The hacker also attacks every few pieces. Clearing rows holds that off.</li>
-  <li>Clear a row to catch the red blocks in it. Catch 6 and you get an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
+  <li>Clear 12 rows to recover your phrase and unlock the wallet, wiping the board.</li>
+  <li><b class="hacker">Red blocks are the hacker's.</b> If two touch, a row gets shoved up from below.</li>
+  <li>A row also comes up every few pieces. Clearing rows holds it off.</li>
+  <li>Clear 6 red blocks to earn an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
   <li>Hit the ceiling and it's over.</li>
 </ul>`;
 
@@ -622,7 +622,7 @@ function controlsHint() {
 function showTitle(saved) {
   const bestLine = best.score ? `<p class="tagline">All-time high: <b>${best.score.toLocaleString()}</b> · Wallet ${best.wallet}</p>` : '';
   card(`<h1>Proof of Stack</h1>
-    <p class="tagline">You forgot the seed phrase for your crypto wallet! (That's the secret words that unlock it.) Clear rows to remember them while a hacker tries to bury you.</p>
+    <p class="tagline">You forgot the seed phrase for your crypto wallet! Clear rows to remember it while a hacker tries to bury you.</p>
     ${RULES}
     <p class="fine">${controlsHint()}</p>
     ${bestLine}
