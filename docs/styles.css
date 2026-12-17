@@ -46,6 +46,8 @@
   color-scheme: dark;
 }
 * { box-sizing: border-box; }
+/* Rules like .chip set display, which would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
 html { background: var(--bg); height: 100%; }
 body {
   margin: 0;
