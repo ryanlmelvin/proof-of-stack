@@ -4,7 +4,7 @@ You forgot the seed phrase for your crypto wallet! That's the list of secret wor
 
 **Play:** https://ryanlmelvin.github.io/proof-of-stack/
 
-- **Rows are yours.** Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.
+- Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.
 - **Red blocks are the hacker's.** Get four in a line (across, down or diagonal, like Connect Four) and they crack your wallet, stealing a word.
 - Three cracks and your wallet is drained. Clearing a row removes the red blocks in it; clear through a line of three for a Honeypot bonus.
 

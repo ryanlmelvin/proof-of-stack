@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.2.1';
+const RELEASE = '1.2.2';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -591,7 +591,7 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li><b class="you">Rows are yours.</b> Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.</li>
+  <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.</li>
   <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
   <li>3 cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
 </ul>`;
