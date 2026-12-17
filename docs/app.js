@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.2.0';
+const RELEASE = '1.2.1';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -21,6 +21,7 @@ const $ = (sel) => document.querySelector(sel);
 const canvas = $('#board');
 const ctx = canvas.getContext('2d');
 const stage = $('#stage');
+const phraseList = $('#phrase');
 const overlay = $('#overlay');
 const menuDialog = $('#menu-dialog');
 const installDialog = $('#install-dialog');
@@ -399,6 +400,38 @@ function renderHud() {
 
 
 
+function renderPhrase(newCount = 0) {
+  if (!game) { phraseList.replaceChildren(); return; }
+  const items = [];
+  for (let i = 0; i < game.need; i += 1) {
+    const li = document.createElement('li');
+    const word = game.words[i];
+    if (word) {
+      const n = document.createElement('small');
+      n.textContent = i + 1;
+      li.append(n, word);
+      if (i >= game.words.length - newCount) li.classList.add('new');
+    } else {
+      li.className = 'empty';
+      li.textContent = ' ';
+      li.setAttribute('aria-hidden', 'true');
+    }
+    items.push(li);
+  }
+  phraseList.replaceChildren(...items);
+  const target = items[Math.max(0, game.words.length - 1)];
+  if (target) {
+    const offset = target.getBoundingClientRect().left - phraseList.getBoundingClientRect().left + phraseList.scrollLeft;
+    phraseList.scrollLeft = Math.max(0, offset + target.offsetWidth - phraseList.clientWidth + 8);
+  }
+}
+
+function stealChip() {
+  const filled = phraseList.querySelectorAll('li:not(.empty):not(.stolen)');
+  const li = filled[filled.length - 1];
+  if (li) li.classList.add('stolen');
+}
+
 // ---------- Events from the rules ----------
 function vibrate(pattern) {
   try { navigator.vibrate?.(pattern); } catch { /* Not supported. */ }
@@ -414,6 +447,9 @@ function handleEvents(now) {
   if (!events.length) return;
   const s = L.cell;
   const midX = L.wellX + (G.COLS * s) / 2;
+  let newWords = 0;
+  let stolen = false;
+  let walletDone = false;
   let dropped = false;
   for (const e of events) {
     switch (e.type) {
@@ -428,6 +464,7 @@ function handleEvents(now) {
         fx.flashes.push({ cells: e.piece.cells.map(([x, y]) => [e.piece.x + x, e.piece.y + y]), t0: now });
         break;
       case 'clear': {
+        newWords += e.words.length;
         sfx.clear(e.rows.length, e.combo);
         vibrate([20, 30, 20]);
         e.rows.forEach((y, i) => {
@@ -448,6 +485,7 @@ function handleEvents(now) {
         break;
       }
       case 'crack': {
+        stolen = stolen || Boolean(e.stolen);
         sfx.crack();
         vibrate(200);
         shake(10, now);
@@ -468,6 +506,7 @@ function handleEvents(now) {
         if (e.fee) pop(`−${e.fee} gas`, L.hold.x + L.hold.w / 2, L.hold.y + L.hold.h + s * 0.3, { color: C.inkSoft, size: 0.42, dur: 900, now });
         break;
       case 'wallet':
+        walletDone = true;
         sfx.wallet();
         burst(midX, L.wellY + s * 6, C.gold, 40, now);
         pop(`Wallet ${e.wallet} recovered!`, midX, L.wellY + s * 6.5, { color: C.mintDark, size: 0.8, dur: 2600, now });
@@ -480,6 +519,12 @@ function handleEvents(now) {
     }
   }
   renderHud();
+  if (stolen && !walletDone) {
+    stealChip();
+    setTimeout(() => renderPhrase(0), 650);
+  } else {
+    renderPhrase(walletDone ? 0 : newWords);
+  }
   if (!game.over && events.some((e) => e.type === 'lock')) saveGame();
 }
 
@@ -503,6 +548,7 @@ function startGame() {
   fx.parts.length = 0;
   setMode('playing');
   renderHud();
+  renderPhrase();
   saveGame();
 }
 
@@ -545,7 +591,7 @@ function card(html) {
 }
 
 const RULES = `<ul class="rules">
-  <li><b class="you">Rows are yours.</b> Fill a row to remember one of your secret words.</li>
+  <li><b class="you">Rows are yours.</b> Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet.</li>
   <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word.</li>
   <li>3 cracks and your wallet is drained. Clearing a row removes the red blocks in it.</li>
 </ul>`;
@@ -812,6 +858,7 @@ const saved = loadSave();
 if (saved) {
   game = saved;
   renderHud();
+  renderPhrase();
 }
 pauseButton.disabled = true;
 showTitle(Boolean(saved));

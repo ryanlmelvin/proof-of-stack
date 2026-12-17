@@ -33,7 +33,7 @@ HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
   including the seeded RNG, so saves restore exactly. Lock order: place, clear rows,
   collapse, find bug lines (`bugLines`), brick cracks, then wallet/game-over checks. `resolveLock`
   is also used to warn when the ghost's landing spot would crack.
-- `docs/app.js`: canvas rendering, effects, HUD, touch and keyboard
+- `docs/app.js`: canvas rendering, effects, HUD, recovered-words strip, touch and keyboard
   input, overlays, saves (`localStorage`, keys prefixed `proof-of-stack:<path>:`).
 - `docs/audio.js`: synthesized WebAudio blips. No audio files.
 - `docs/sw.js` + `docs/sw-register.js`: offline cache and the "Update now" flow,
