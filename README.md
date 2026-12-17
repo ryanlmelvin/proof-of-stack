@@ -1,13 +1,14 @@
 # Proof of Stack
 
-You forgot the seed phrase for your crypto wallet! That's the list of secret words that unlocks it. Clear rows to remember the words before a hacker cracks your wallet.
+You forgot the seed phrase for your crypto wallet! That's the list of secret words that unlocks it. Clear rows to remember the words while a hacker tries to bury you.
 
 **Play:** https://ryanlmelvin.github.io/proof-of-stack/
 
 - Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet, which wipes the board and starts a faster one.
-- **Red blocks are the hacker's.** Get four in a line (across, down or diagonal, like Connect Four) and they crack your wallet, stealing a word. Three cracks and it's drained.
-- Every few pieces the hacker shoves up a row from below. Clearing rows holds it off.
-- Clear a row to catch the red blocks in it. Catch five and you get an Airdrop: a gold block that clears any row it lands in.
+- **Red blocks are the hacker's.** If two touch side to side, the hacker attacks: a row gets shoved up from below.
+- The hacker also attacks every few pieces. Clearing rows holds that off.
+- Clear a row to catch the red blocks in it. Catch six and you get an Airdrop: a gold block that clears any row it lands in.
+- Hit the ceiling and it's over.
 
 Touch: drag to move, tap to rotate, flick down to drop, flick up (or tap HODL) to hold.
 Keys: ← → move, ↓ soft drop, ↑/X rotate, Z rotate back, Space drop, C hold, P pause.

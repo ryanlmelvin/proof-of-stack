@@ -4,15 +4,16 @@ Guidance for coding agents working in this repository.
 
 Proof of Stack is an original falling-blocks puzzle PWA with a deliberately dumb
 "blockchain" pun. Rows are the player's: each cleared row recovers one (silly) seed
-word. Red bug cells are the hacker's: some pieces carry one, and four bugs in a
-straight line (across, down, or diagonal, Connect Four style) "crack" the wallet (lose a firewall pip and the last word; the
-bugs turn into grey bricked cells). Three cracks or a top-out ends the game.
+word. Red bug cells are the hacker's: some pieces carry one. The only way to lose is
+to top out, and the hacker's job is to bury you with attacks.
 
-The hacker also attacks: every `attackEvery(wallet)` pieces that clear nothing, a
-bricked row with one gap (and usually one bug) rises from below; a clear of two or
+An attack pushes a bricked row with one gap (and usually one bug) up from below. It
+happens whenever two or more bugs touch side to side (`bugGroups`; the touching bugs
+turn into grey bricked cells), and also every `attackEvery(wallet)` pieces that clear
+nothing; a clear of two or
 more rows restarts the count. Clearing a row "catches" its bugs, and every
 `CATCH_FOR_AIRDROP` caught deals an Airdrop, a one-cell gold piece that clears the row
-it lands in. Unlocking a wallet (12 words) pays a bonus per shield, wipes the board,
+it lands in. Unlocking a wallet (12 words) pays a bonus per empty row, wipes the board,
 and starts a faster round; gravity also speeds up a little with each word. Keep the
 theme light: short punny labels, never walls of text. Do not reference or imitate any
 existing commercial falling-block game's name, art, music, or look.
@@ -38,9 +39,9 @@ HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
 
 - `docs/game.js`: the rules, pure and deterministic, no DOM. The whole state is plain JSON,
   including the seeded RNG, so saves restore exactly. Lock order: place, clear rows,
-  collapse, find bug lines (`bugLines`), brick cracks, game-over checks, wallet unlock
-  or attack countdown (`raiseRow`), then Airdrops. `resolveLock`
-  is also used to warn when the ghost's landing spot would crack.
+  collapse, brick linked bugs (`bugGroups`), top-out check, wallet unlock or attack
+  countdown, raise attack rows (`raiseRow`, at most `MAX_ATTACK_ROWS` per lock), then Airdrops. `resolveLock`
+  is also used to warn when the ghost's landing spot would link two bugs.
 - `docs/app.js`: canvas rendering, effects, HUD, recovered-words strip, touch and keyboard
   input, overlays, saves (`localStorage`, keys prefixed `proof-of-stack:<path>:`).
 - `docs/audio.js`: synthesized WebAudio effects plus looping CC0 chiptune music from
@@ -62,7 +63,7 @@ safe-area handling, credit "By Ryan L. Melvin" in the menu).
 
 ## Tuning knobs
 
-`CHAIN_LEN`, `bugsPerTen`, `gravityMs`, `attackEvery`, `CATCH_FOR_AIRDROP`, `walletBonus`,
+`bugsPerTen`, `gravityMs`, `attackEvery`, `CATCH_FOR_AIRDROP`, `walletBonus`,
 `wordsNeeded`, and the scoring table live at the
 top of `docs/game.js`. Touch thresholds (12 px axis lock, 0.8-cell horizontal steps,
 0.6-cell soft-drop steps, 60 px / 180 ms flicks) live in `docs/app.js`.

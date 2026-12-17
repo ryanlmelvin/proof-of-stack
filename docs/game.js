@@ -5,13 +5,12 @@ export const COLS = 8;
 export const VISIBLE_ROWS = 16;
 export const HIDDEN = 2;
 export const ROWS = VISIBLE_ROWS + HIDDEN;
-export const CHAIN_LEN = 4;
 export const LOCK_DELAY = 500;
 export const MAX_RESETS = 12;
-export const MAX_FIREWALL = 3;
-export const SAVE_SCHEMA = 2;
+export const MAX_ATTACK_ROWS = 2;
+export const SAVE_SCHEMA = 3;
 export const AIRDROP = 'A1';
-export const CATCH_FOR_AIRDROP = 5;
+export const CATCH_FOR_AIRDROP = 6;
 
 // Cells are [x, y] inside a square box of size `box`. Order matters: the bug
 // index refers to a cell, and rotation keeps cell order.
@@ -48,12 +47,13 @@ export const HOLD_FEE = 10;
 export function wordsNeeded() { return 12; }
 /** Each wallet starts faster than the last, and speeds up with every word recovered. */
 export function gravityMs(wallet, words = 0) {
-  return Math.max(90, 720 * 0.86 ** (wallet - 1) * 0.98 ** words);
+  return Math.max(80, 660 * 0.84 ** (wallet - 1) * 0.98 ** words);
 }
 /** Pieces that clear nothing before the hacker pushes a row up from below. */
-export function attackEvery(wallet) { return Math.max(6, 11 - wallet); }
-export function walletBonus(wallet, firewall) { return 250 * wallet * firewall; }
-export function bugsPerTen(wallet) { return Math.min(6, 2 + wallet); }
+export function attackEvery(wallet) { return Math.max(4, 9 - wallet); }
+/** Paid on unlocking a wallet: more for every empty row left above the stack. */
+export function walletBonus(wallet, emptyRows) { return 50 * wallet * emptyRows; }
+export function bugsPerTen(wallet) { return Math.min(7, 3 + wallet); }
 
 export function rand(s) {
   s.seed = (s.seed + 0x6D2B79F5) | 0;
@@ -92,7 +92,6 @@ export function newGame(seed = Date.now()) {
     words: [],
     totalWords: 0,
     wordOrder: [],
-    firewall: MAX_FIREWALL,
     attack: attackEvery(1),
     caught: 0,
     attacks: 0,
@@ -172,33 +171,41 @@ export function collides(board, cells, x, y) {
   return false;
 }
 
-const DIRECTIONS = [[1, 0], [0, 1], [1, 1], [1, -1]];
+const SIDES = [[1, 0], [-1, 0], [0, 1], [0, -1]];
 
 /**
- * Maximal straight lines of bug cells, Connect Four style: across, down, or
- * either diagonal. Each is { dir: [dx, dy], cells: [[x, y], ...] } with 2+ cells.
+ * Groups of two or more bug cells that touch side to side (not corners).
+ * Each group is a list of [x, y] cells.
  */
-export function bugLines(board) {
+export function bugGroups(board) {
+  const seen = new Set();
   const isBug = (x, y) => x >= 0 && x < COLS && y >= 0 && y < ROWS && board[y][x]?.k === 'b';
-  const lines = [];
-  for (const [dx, dy] of DIRECTIONS) {
-    for (let y = 0; y < ROWS; y += 1) {
-      for (let x = 0; x < COLS; x += 1) {
-        // Start only at the first cell of a line.
-        if (!isBug(x, y) || isBug(x - dx, y - dy)) continue;
-        const cells = [];
-        for (let cx = x, cy = y; isBug(cx, cy); cx += dx, cy += dy) cells.push([cx, cy]);
-        if (cells.length >= 2) lines.push({ dir: [dx, dy], cells });
+  const groups = [];
+  for (let y = 0; y < ROWS; y += 1) {
+    for (let x = 0; x < COLS; x += 1) {
+      if (!isBug(x, y) || seen.has(y * COLS + x)) continue;
+      const cells = [];
+      const todo = [[x, y]];
+      seen.add(y * COLS + x);
+      while (todo.length) {
+        const [cx, cy] = todo.pop();
+        cells.push([cx, cy]);
+        for (const [dx, dy] of SIDES) {
+          const nx = cx + dx;
+          const ny = cy + dy;
+          if (isBug(nx, ny) && !seen.has(ny * COLS + nx)) { seen.add(ny * COLS + nx); todo.push([nx, ny]); }
+        }
       }
+      if (cells.length >= 2) groups.push(cells);
     }
   }
-  return lines;
+  return groups;
 }
 
 /**
  * Lock a piece into a copy of the board: place, clear rows (full ones, plus the
- * row an Airdrop lands in), collapse, then brick every line of CHAIN_LEN or more bugs. Used for real locks and for the
- * ghost's danger warning.
+ * row an Airdrop lands in), collapse, then brick every group of touching bugs
+ * (`links`). Used for real locks and for the ghost's danger warning.
  */
 export function resolveLock(board, piece, id = 0) {
   let b = board.map((row) => row.slice());
@@ -208,21 +215,18 @@ export function resolveLock(board, piece, id = 0) {
   const cleared = [];
   const air = piece.type === AIRDROP ? piece.y + piece.cells[0][1] : -1;
   for (let y = 0; y < ROWS; y += 1) if (y === air || b[y].every(Boolean)) cleared.push(y);
-  let honeypot = false;
   let bugsCleared = 0;
   if (cleared.length) {
-    honeypot = bugLines(b).some((line) => line.cells.length === CHAIN_LEN - 1
-      && line.cells.some(([, y]) => cleared.includes(y)));
     for (const y of cleared) bugsCleared += b[y].filter((c) => c?.k === 'b').length;
     const kept = b.filter((_, y) => !cleared.includes(y));
     while (kept.length < ROWS) kept.unshift(Array(COLS).fill(null));
     b = kept;
   }
-  const cracks = bugLines(b).filter((line) => line.cells.length >= CHAIN_LEN);
-  for (const line of cracks) {
-    for (const [x, y] of line.cells) b[y][x] = { k: 'x', id: b[y][x].id };
+  const links = bugGroups(b);
+  for (const cells of links) {
+    for (const [x, y] of cells) b[y][x] = { k: 'x', id: b[y][x].id };
   }
-  return { board: b, cleared, honeypot, bugsCleared, cracks };
+  return { board: b, cleared, bugsCleared, links };
 }
 
 export function ghostY(s) {
@@ -232,10 +236,10 @@ export function ghostY(s) {
   return y;
 }
 
-/** True when locking the current piece where it would land causes a crack. */
+/** True when locking the current piece where it would land links two bugs. */
 export function ghostDanger(s) {
-  if (!s.piece || s.piece.bug < 0) return false;
-  return resolveLock(s.board, { ...s.piece, y: ghostY(s) }).cracks.length > 0;
+  if (!s.piece) return false;
+  return resolveLock(s.board, { ...s.piece, y: ghostY(s) }).links.length > 0;
 }
 
 function grounded(s) {
@@ -353,7 +357,6 @@ export function lock(s) {
   if (lines) {
     s.combo += 1;
     let points = SCORE_ROWS[Math.min(lines, SCORE_ROWS.length - 1)] + 50 * (s.combo - 1);
-    if (r.honeypot) points *= 2;
     points += 25 * r.bugsCleared;
     points *= s.wallet;
     s.score += points;
@@ -361,40 +364,41 @@ export function lock(s) {
     for (let i = 0; i < lines; i += 1) words.push(nextWord(s));
     s.words.push(...words);
     s.events.push({
-      type: 'clear', rows: r.cleared, words, combo: s.combo, honeypot: r.honeypot,
+      type: 'clear', rows: r.cleared, words, combo: s.combo,
       patched: r.bugsCleared, points,
     });
   } else {
     s.combo = 0;
   }
-  for (const crack of r.cracks) {
-    s.firewall -= 1;
-    const stolen = s.words.pop() || null;
-    s.events.push({ type: 'crack', ...crack, stolen, firewall: s.firewall });
-  }
-  if (s.firewall <= 0) return endGame(s, 'drained');
+  // Every group of bugs that linked up brings an attack.
+  for (const cells of r.links) s.events.push({ type: 'link', cells });
+  let attacks = r.links.length;
   if (toppedOut(s)) return endGame(s, 'rug');
   s.caught += r.bugsCleared;
   if (s.words.length >= s.need) {
-    // Wallet unlocked: bonus for surviving shields, a clean board, a faster round.
-    const bonus = walletBonus(s.wallet, s.firewall);
+    // Wallet unlocked: a bonus for headroom, a clean board, a faster round.
+    const emptyRows = s.board.slice(HIDDEN).filter((row) => !row.some(Boolean)).length;
+    const bonus = walletBonus(s.wallet, emptyRows);
     s.score += bonus;
     s.events.push({ type: 'wallet', wallet: s.wallet, words: s.words.slice(0, s.need), bonus });
     s.wallet += 1;
     s.need = wordsNeeded(s.wallet);
     s.words = [];
     s.board = emptyBoard();
-    s.firewall = Math.min(MAX_FIREWALL, s.firewall + 1);
     s.attack = attackEvery(s.wallet);
+    attacks = 0;
   } else if (lines >= 2) {
     s.attack = attackEvery(s.wallet);
   } else if (!lines) {
     s.attack -= 1;
     if (s.attack <= 0) {
-      raiseRow(s);
+      attacks += 1;
       s.attack = attackEvery(s.wallet);
-      if (toppedOut(s)) return endGame(s, 'rug');
     }
+  }
+  for (let i = 0; i < Math.min(attacks, MAX_ATTACK_ROWS); i += 1) {
+    raiseRow(s);
+    if (toppedOut(s)) return endGame(s, 'rug');
   }
   while (s.caught >= CATCH_FOR_AIRDROP) {
     s.caught -= CATCH_FOR_AIRDROP;
@@ -411,7 +415,7 @@ function toppedOut(s) {
 
 /**
  * The hacker's attack: push the whole stack up one row. The new bottom row is
- * bricked cells with one gap and, where it cannot finish a line of four, one bug.
+ * bricked cells with one gap and, where it would not touch another bug, one bug.
  */
 export function raiseRow(s) {
   const gap = Math.floor(rand(s) * COLS);
@@ -420,7 +424,7 @@ export function raiseRow(s) {
   const columns = shuffle(s, row.map((_, x) => x).filter((x) => x !== gap));
   for (const x of columns) {
     row[x] = { k: 'b', id: 0 };
-    if (!bugLines(board).some((line) => line.cells.length >= CHAIN_LEN)) break;
+    if (!bugGroups(board).length) break;
     row[x] = { k: 'x', id: 0 };
   }
   s.board = board;
@@ -435,17 +439,23 @@ export function snapshot(s) {
 
 export function restore(json) {
   const s = JSON.parse(json);
-  if (!s || ![1, SAVE_SCHEMA].includes(s.schema) || !Array.isArray(s.board) || s.board.length !== ROWS || !s.piece) {
+  if (!s || ![1, 2, SAVE_SCHEMA].includes(s.schema) || !Array.isArray(s.board) || s.board.length !== ROWS || !s.piece) {
     throw new Error('Unrecognized save');
+  }
+  if (s.schema === 2) {
+    // Saves from when touching bugs did nothing until four lined up.
+    s.board = resolveLock(s.board, { cells: [], x: 0, y: 0 }).board;
+    s.attack = Math.min(s.attack, attackEvery(s.wallet));
   }
   if (s.schema === 1) {
     // Saves from before hacker attacks and Airdrops.
-    s.schema = SAVE_SCHEMA;
     s.need = wordsNeeded(s.wallet);
     s.attack = attackEvery(s.wallet);
     s.caught = 0;
     s.attacks = 0;
+    s.board = resolveLock(s.board, { cells: [], x: 0, y: 0 }).board;
   }
+  s.schema = SAVE_SCHEMA;
   s.events = [];
   return s;
 }

@@ -1,7 +1,7 @@
 import { test } from 'node:test';
 import assert from 'node:assert/strict';
 import {
-  COLS, ROWS, CHAIN_LEN, emptyBoard, newGame, resolveLock, bugLines, makePiece, rotate,
+  COLS, ROWS, emptyBoard, newGame, resolveLock, bugGroups, makePiece, rotate,
   hardDrop, hold, tick, snapshot, restore, ghostDanger, move, wordsNeeded, LOCK_DELAY,
 } from '../docs/game.js';
 import * as G from '../docs/game.js';
@@ -23,77 +23,56 @@ test('placing a full row clears it and collapses the stack', () => {
   assert.equal(r.board[ROWS - 2].every((c) => c === null), true);
 });
 
-test('four stacked bugs crack and turn into bricked cells', () => {
-  const board = emptyBoard();
-  for (let i = 1; i <= CHAIN_LEN - 1; i += 1) board[ROWS - i][2] = P('b');
-  const piece = { cells: [[0, 0]], bug: 0, x: 2, y: ROWS - CHAIN_LEN };
-  const r = resolveLock(board, piece, 1);
-  assert.equal(r.cracks.length, 1);
-  assert.equal(r.board[ROWS - 1][2].k, 'x');
-  assert.equal(bugLines(r.board).length, 0);
-});
-
-test('four bugs in a row across crack the wallet', () => {
-  const board = emptyBoard();
-  for (let x = 1; x <= 3; x += 1) board[ROWS - 1][x] = P('b');
-  const piece = { cells: [[0, 0]], bug: 0, x: 4, y: ROWS - 1 };
-  const r = resolveLock(board, piece, 1);
-  assert.equal(r.cracks.length, 1);
-  assert.deepEqual(r.cracks[0].dir, [1, 0]);
-  assert.equal(r.board[ROWS - 1][1].k, 'x');
-});
-
-test('four bugs on either diagonal crack the wallet', () => {
-  for (const flip of [false, true]) {
+test('two bugs touching side to side turn into bricked cells', () => {
+  for (const [bx, by, px, py] of [[2, ROWS - 1, 2, ROWS - 2], [2, ROWS - 1, 3, ROWS - 1]]) {
     const board = emptyBoard();
-    const col = (i) => (flip ? 6 - i : 2 + i);
-    for (let i = 0; i < 3; i += 1) board[ROWS - 1 - i][col(i)] = P('b');
-    const piece = { cells: [[0, 0]], bug: 0, x: col(3), y: ROWS - 4 };
-    const r = resolveLock(board, piece, 1);
-    assert.equal(r.cracks.length, 1, `flip=${flip}`);
-    assert.equal(r.cracks[0].cells.length, 4);
+    board[by][bx] = P('b');
+    const r = resolveLock(board, { cells: [[0, 0]], bug: 0, x: px, y: py }, 1);
+    assert.equal(r.links.length, 1);
+    assert.equal(r.board[by][bx].k, 'x');
+    assert.equal(r.board[py][px].k, 'x');
+    assert.equal(bugGroups(r.board).length, 0);
   }
 });
 
-test('three bugs in a line plus a gap is safe', () => {
+test('bugs touching only at a corner, or apart, are safe', () => {
   const board = emptyBoard();
-  for (let x = 0; x < 3; x += 1) board[ROWS - 1][x] = P('b');
-  const piece = { cells: [[0, 0]], bug: 0, x: 4, y: ROWS - 1 };
-  assert.equal(resolveLock(board, piece, 1).cracks.length, 0);
+  board[ROWS - 1][2] = P('b');
+  board[ROWS - 1][3] = P('p');
+  assert.equal(resolveLock(board, { cells: [[0, 0]], bug: 0, x: 3, y: ROWS - 2 }, 1).links.length, 0);
+  assert.equal(resolveLock(board, { cells: [[0, 0]], bug: 0, x: 4, y: ROWS - 1 }, 1).links.length, 0);
 });
 
-test('a careless clear can join two bug runs into a crack', () => {
+test('a careless clear can drop one bug onto another', () => {
   const board = emptyBoard();
-  // Two bugs at the bottom, a nearly full row above, then two more bugs.
-  board[ROWS - 1][4] = P('b');
-  board[ROWS - 2][4] = P('b');
-  fillRow(board, ROWS - 3, 0);
-  board[ROWS - 4][4] = P('b');
-  board[ROWS - 5][4] = P('b');
-  const piece = { cells: [[0, 0]], bug: -1, x: 0, y: ROWS - 3 };
-  const r = resolveLock(board, piece, 1);
-  assert.deepEqual(r.cleared, [ROWS - 3]);
-  assert.equal(r.cracks.length, 1);
+  board[ROWS - 1][0] = P('b');
+  fillRow(board, ROWS - 2, 0);
+  board[ROWS - 3][0] = P('b');
+  const r = resolveLock(board, { cells: [[0, 0]], bug: -1, x: 0, y: ROWS - 2 }, 1);
+  assert.deepEqual(r.cleared, [ROWS - 2]);
+  assert.equal(r.links.length, 1);
 });
 
-test('cutting a chain of exactly three is a honeypot', () => {
-  const board = emptyBoard();
-  board[ROWS - 2][5] = P('b');
-  board[ROWS - 3][5] = P('b');
-  fillRow(board, ROWS - 1, 0);
-  board[ROWS - 1][5] = P('b');
-  const piece = { cells: [[0, 0]], bug: -1, x: 0, y: ROWS - 1 };
-  const r = resolveLock(board, piece, 1);
-  assert.equal(r.honeypot, true);
-  assert.equal(r.bugsCleared, 1);
-  assert.equal(r.cracks.length, 0);
+test('linking two bugs brings a hacker attack straight away', () => {
+  const s = newGame(9);
+  s.board[ROWS - 1][0] = P('b');
+  s.piece = { type: 'I3', box: 1, cells: [[0, 0]], bug: 0, x: 0, y: 2 };
+  assert.equal(ghostDanger(s), true);
+  const countdown = s.attack;
+  hardDrop(s);
+  assert.equal(s.attacks, 1);
+  assert.equal(s.attack, countdown - 1);
+  assert.equal(s.board[ROWS - 2][0].k, 'x');
+  assert.equal(s.board[ROWS - 3][0].k, 'x');
+  assert.ok(s.events.some((e) => e.type === 'link'));
+  assert.equal(s.over, null);
 });
 
 test('the bug bag deals the configured share of bug pieces', () => {
   const s = newGame(42);
   let bugs = 0;
   for (let i = 0; i < 100; i += 1) if (makePiece(s).bug >= 0) bugs += 1;
-  assert.equal(bugs, 30);
+  assert.equal(bugs, G.bugsPerTen(1) * 10);
 });
 
 test('rotation keeps the bug on the same cell', () => {
@@ -136,16 +115,6 @@ test('clearing rows recovers words and completes a wallet', () => {
   assert.ok(s.events.some((e) => e.type === 'wallet'));
 });
 
-test('three cracks drain the wallet', () => {
-  const s = newGame(9);
-  s.firewall = 1;
-  for (let i = 1; i < CHAIN_LEN; i += 1) s.board[ROWS - i][0] = P('b');
-  s.piece = { type: 'I3', box: 3, cells: [[0, 0]], bug: 0, x: 0, y: 2 };
-  assert.equal(ghostDanger(s), true);
-  hardDrop(s);
-  assert.equal(s.over, 'drained');
-});
-
 test('ghost danger is false when the drop is safe', () => {
   const s = newGame(9);
   s.piece = makePiece(s, 'O4', 0);
@@ -164,7 +133,7 @@ test('a save round-trips exactly', () => {
   assert.equal(copy.piece.type, s.piece.type);
 });
 
-test('unlocking a wallet wipes the board and pays a shield bonus', () => {
+test('unlocking a wallet wipes the board and pays a headroom bonus', () => {
   const s = newGame(5);
   s.words = Array(G.wordsNeeded(1) - 1).fill('x');
   fillRow(s.board, ROWS - 1, 0);
@@ -174,7 +143,7 @@ test('unlocking a wallet wipes the board and pays a shield bonus', () => {
   hardDrop(s);
   assert.equal(s.wallet, 2);
   assert.equal(s.board.every((row) => row.every((c) => c === null)), true);
-  assert.ok(s.score - before >= G.walletBonus(1, 3));
+  assert.ok(s.score - before >= G.walletBonus(1, 14));
 });
 
 test('pieces that clear nothing bring a hacker attack that pushes the stack up', () => {
@@ -192,12 +161,12 @@ test('pieces that clear nothing bring a hacker attack that pushes the stack up',
   assert.ok(s.events.some((e) => e.type === 'attack'));
 });
 
-test('an attack row never finishes a line of four on its own', () => {
+test('an attack row never links bugs on its own', () => {
   for (let seed = 1; seed <= 200; seed += 1) {
     const s = newGame(seed);
-    for (let i = 0; i < 3; i += 1) for (let x = 0; x < COLS; x += 2) s.board[ROWS - 1 - i][x] = P('b');
+    for (let x = 0; x < COLS; x += 2) s.board[ROWS - 1][x] = P('b');
     G.raiseRow(s);
-    assert.equal(bugLines(s.board).some((l) => l.cells.length >= CHAIN_LEN), false, `seed ${seed}`);
+    assert.equal(bugGroups(s.board).length, 0, `seed ${seed}`);
   }
 });
 
@@ -211,11 +180,12 @@ test('clearing two rows at once resets the attack countdown', () => {
   assert.equal(s.attack, G.attackEvery(1));
 });
 
-test('catching five bugs earns an Airdrop that clears the row it lands in', () => {
+test('catching enough bugs earns an Airdrop that clears the row it lands in', () => {
   const s = newGame(8);
   s.caught = G.CATCH_FOR_AIRDROP - 4;
   fillRow(s.board, ROWS - 1, 0);
   for (let x = 1; x <= 7; x += 2) s.board[ROWS - 1][x] = P('b');
+  s.attack = 5;
   s.board[ROWS - 2][4] = P('p');
   s.piece = { type: 'I3', box: 1, cells: [[0, 0]], bug: -1, x: 0, y: 3 };
   hardDrop(s);
@@ -236,6 +206,7 @@ test('an old save gains the new fields', () => {
   old.schema = 1; delete old.attack; delete old.caught; delete old.attacks; old.need = 24;
   const r = restore(JSON.stringify(old));
   assert.equal(r.attack, G.attackEvery(1));
+  assert.equal(r.schema, G.SAVE_SCHEMA);
   assert.equal(r.need, 12);
   assert.equal(r.caught, 0);
 });
@@ -252,7 +223,7 @@ function botMove(s) {
       let y = p.y;
       while (!G.collides(s.board, cells, x, y + 1)) y += 1;
       const res = resolveLock(s.board, { ...p, cells, x, y });
-      let cost = res.cracks.length * 1000 - res.cleared.length * 30;
+      let cost = res.links.length * 40 - res.cleared.length * 30;
       for (let cx = 0; cx < COLS; cx += 1) {
         let seen = false;
         for (let cy = 0; cy < ROWS; cy += 1) {

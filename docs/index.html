@@ -15,7 +15,7 @@
         }
       } catch { /* Defaults apply. */ }
     </script>
-    <meta name="description" content="You forgot the secret words to your crypto wallet! Clear rows to remember them before a hacker cracks it. A falling-blocks puzzle. Not financial advice.">
+    <meta name="description" content="You forgot the secret words to your crypto wallet! Clear rows to remember them while a hacker tries to bury you. A falling-blocks puzzle. Not financial advice.">
     <meta name="mobile-web-app-capable" content="yes">
     <meta name="apple-mobile-web-app-title" content="Proof of Stack">
     <title>Proof of Stack</title>
@@ -49,7 +49,6 @@
       <div class="stats" aria-live="off">
         <span>Wallet <b id="stat-wallet">1</b></span>
         <span>Score <b id="stat-score">0</b></span>
-        <span class="pips" id="stat-pips" role="img" aria-label="Firewall 3 of 3"><i></i><i></i><i></i></span>
       </div>
       <div class="phrase">
         <p class="phrase-head">Seed phrase recovered <b id="stat-words">0/12</b></p>
@@ -67,7 +66,7 @@
         <h2 id="menu-title">Proof of Stack</h2>
         <form method="dialog"><button class="chip icon" aria-label="Close menu" title="Close"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18"/></svg></button></form>
       </div>
-      <p class="tagline">You forgot the seed phrase (the secret words) for your crypto wallet. Remember it before a hacker cracks it.</p>
+      <p class="tagline">You forgot the seed phrase (the secret words) for your crypto wallet. Remember it while a hacker tries to bury you.</p>
       <div id="menu-update" hidden>
         <p id="menu-update-status" role="status"></p>
         <button type="button" id="menu-update-button" class="chip chip-go">Update now</button>
@@ -75,13 +74,14 @@
       <h3>How to play</h3>
       <ul class="rules">
         <li>Each full row recovers one word of your seed phrase. Recover all 12 to unlock the wallet. That wipes the board, and the next wallet is faster.</li>
-        <li><b class="hacker">Red blocks are the hacker's.</b> Get 4 in a line (across, down or diagonal) and they crack your wallet and steal a word. Three cracks and it's drained.</li>
-        <li>Every few pieces the hacker shoves up a row from below. Only pieces that clear nothing count, and clearing two rows at once restarts the count.</li>
-        <li>Clear a row to catch the red blocks in it. Catch 5 and you get an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
+        <li><b class="hacker">Red blocks are the hacker's.</b> If two touch side to side, the hacker attacks: both turn grey and a row gets shoved up from below. Corners don't count.</li>
+        <li>The hacker also attacks every few pieces. Only pieces that clear nothing count, and clearing two rows at once restarts the count.</li>
+        <li>Clear a row to catch the red blocks in it. Catch 6 and you get an <b class="reward">Airdrop</b>: a gold block that clears any row it lands in.</li>
+        <li>Hit the ceiling and it's over.</li>
       </ul>
       <p class="controls touch-only">Drag to move. Tap to rotate. Flick down to drop. Flick up (or tap the HODL box) to hold.</p>
       <p class="controls">Keys: ← → move, ↓ soft drop, ↑ or X rotate, Z rotate back, Space drop, C hold, P pause.</p>
-      <p class="fine">Clear a row through a line of three red blocks for a <b>Honeypot</b> (double points). Red shading shows where a fourth would crack you. Holding costs a small gas fee. The ghost turns red when a drop would crack. Shields left when you unlock a wallet pay a bonus, and you get one back.</p>
+      <p class="fine">The ghost turns red when a drop would make two red blocks touch. Holding costs a small gas fee. Unlocking a wallet with a tidy stack pays a bonus.</p>
       <div class="menu-actions">
         <button type="button" id="new-game-button" class="chip">New game</button>
       </div>
