@@ -1,6 +1,6 @@
 // Bump VERSION whenever a shipped app file changes. Each release is cached
 // together; new workers wait for Update now or for old app tabs to close.
-const VERSION = '1.2.3';
+const VERSION = '1.3.0';
 const SCOPE = new URL('./', self.location.href).href;
 const CACHE_PREFIX = `proof-of-stack:${SCOPE}:`;
 const CACHE_NAME = `${CACHE_PREFIX}${VERSION}`;
@@ -8,6 +8,7 @@ const FILES = [
   './', './index.html', './styles.css', './app.js', './game.js', './audio.js', './sw-register.js',
   './manifest.webmanifest', './icons/icon.svg', './icons/icon-192.png', './icons/icon-512.png',
   './icons/icon-maskable-512.png', './icons/apple-touch-icon.png',
+  './assets/confrontation.m4a', './assets/as-fast-as-you-can.m4a',
 ];
 const APP_URLS = new Set(FILES.map((path) => new URL(path, SCOPE).href));
 

@@ -1,8 +1,8 @@
 import * as G from './game.js';
-import { sfx, unlockAudio, setMuted, isMuted } from './audio.js';
+import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '1.2.3';
+const RELEASE = '1.3.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -850,6 +850,7 @@ function frame(now) {
     G.tick(game, dt);
   }
   if (game) handleEvents(now);
+  setMusic(mode === 'playing' && game && !game.over ? (game.wallet >= 3 ? 'fast' : 'main') : null);
   render(now);
   requestAnimationFrame(frame);
 }
