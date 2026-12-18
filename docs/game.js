@@ -55,17 +55,21 @@ export function attackEvery(wallet) { return Math.max(4, 9 - wallet); }
 export function walletBonus(wallet, emptyRows) { return 50 * wallet * emptyRows; }
 export function bugsPerTen(wallet) { return Math.min(7, 3 + wallet); }
 
-export function rand(s) {
-  s.seed = (s.seed + 0x6D2B79F5) | 0;
-  let t = s.seed;
+/**
+ * Seeded random numbers. Pieces and words draw from `seed`; hacker attack rows draw
+ * from `aseed`, so how you play never changes which pieces a shared game deals.
+ */
+export function rand(s, key = 'seed') {
+  s[key] = (s[key] + 0x6D2B79F5) | 0;
+  let t = s[key];
   t = Math.imul(t ^ (t >>> 15), t | 1);
   t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
   return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
 }
 
-function shuffle(s, list) {
+function shuffle(s, list, key = 'seed') {
   for (let i = list.length - 1; i > 0; i -= 1) {
-    const j = Math.floor(rand(s) * (i + 1));
+    const j = Math.floor(rand(s, key) * (i + 1));
     [list[i], list[j]] = [list[j], list[i]];
   }
   return list;
@@ -79,6 +83,10 @@ export function newGame(seed = Date.now()) {
   const s = {
     schema: SAVE_SCHEMA,
     seed: seed | 0,
+    aseed: (seed ^ 0x9E3779B9) | 0,
+    gameSeed: seed | 0,
+    target: null,
+    ms: 0,
     board: emptyBoard(),
     bag: [],
     bugBag: [],
@@ -325,6 +333,7 @@ export function hold(s) {
 
 export function tick(s, dt) {
   if (s.over) return;
+  s.ms += dt;
   s.gravAcc += dt;
   const interval = gravityMs(s.wallet, s.words.length);
   while (s.gravAcc >= interval) {
@@ -418,10 +427,10 @@ function toppedOut(s) {
  * bricked cells with one gap and, where it would not touch another bug, one bug.
  */
 export function raiseRow(s) {
-  const gap = Math.floor(rand(s) * COLS);
+  const gap = Math.floor(rand(s, 'aseed') * COLS);
   const row = Array.from({ length: COLS }, (_, x) => (x === gap ? null : { k: 'x', id: 0 }));
   const board = [...s.board.slice(1), row];
-  const columns = shuffle(s, row.map((_, x) => x).filter((x) => x !== gap));
+  const columns = shuffle(s, row.map((_, x) => x).filter((x) => x !== gap), 'aseed');
   for (const x of columns) {
     row[x] = { k: 'b', id: 0 };
     if (!bugGroups(board).length) break;
@@ -455,6 +464,11 @@ export function restore(json) {
     s.attacks = 0;
     s.board = resolveLock(s.board, { cells: [], x: 0, y: 0 }).board;
   }
+  // Saves from before games could be shared by link.
+  if (s.aseed === undefined) s.aseed = s.seed;
+  if (s.gameSeed === undefined) s.gameSeed = null;
+  if (s.target === undefined) s.target = null;
+  if (!Number.isFinite(s.ms)) s.ms = 0;
   s.schema = SAVE_SCHEMA;
   s.events = [];
   return s;

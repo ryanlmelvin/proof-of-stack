@@ -165,6 +165,12 @@ dialog p, dialog li { line-height: 1.45; font-size: 15px; }
 .touch-only { display: none; }
 @media (pointer: coarse) { .touch-only { display: block; } }
 .menu-actions { margin: 12px 0 4px; }
+#stats p { margin: 4px 0; }
+.times { list-style: none; margin: 4px 0 0; padding: 0; }
+.times li { display: grid; grid-template-columns: 7.5em 1fr 2.5em; align-items: center; gap: 8px; font-size: 14px; margin: 3px 0; }
+.times li span { color: var(--ink-soft); }
+.times li i { height: 10px; min-width: 2px; border-radius: 2px; background: var(--you); justify-self: start; }
+.times li b { text-align: right; font-variant-numeric: tabular-nums; }
 #menu-update { padding: 10px 0; border-top: 1px solid var(--line); border-bottom: 1px solid var(--line); margin: 8px 0; }
 #menu-update[hidden] { display: none; }
 #menu-update p { margin: 0 0 6px; }

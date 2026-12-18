@@ -53,6 +53,17 @@ HOST=192.168.1.42 npm start   # reachable from a phone on the same Wi-Fi
 - `docs/sw.js` + `docs/sw-register.js`: offline cache and the "Update now" flow,
   adapted from Plainlet. `docs/update.html` is the independent recovery page.
 
+## Sharing and stats
+
+- A game is replayable from its seed. `gameSeed` keeps the starting seed; pieces and words
+  draw from `seed`, attack rows from `aseed`, so play never changes which pieces are dealt.
+  (Later bags still depend on the wallet reached when they are shuffled.)
+- The game-over Share button sends text with a link `?g=<seed base 36>&s=<score>`. Opening
+  it offers "Play their game" with the score to beat (`game.target`). Links carry nothing else.
+- Finished games are tallied in `localStorage` key `stats`: counts, words, play time, and
+  how long games lasted in the buckets `TIME_EDGES` (minutes). The menu shows them and
+  Share stats sends a text bar chart. Sharing uses `navigator.share`, else the clipboard.
+
 ## Releasing
 
 Bump `VERSION` in `docs/sw.js` and `RELEASE` in `docs/app.js` together whenever any

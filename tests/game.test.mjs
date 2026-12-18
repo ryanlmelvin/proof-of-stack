@@ -256,3 +256,26 @@ test('a greedy bot plays whole games without breaking the rules', () => {
     }
   }
 });
+
+test('two games from one seed deal the same pieces however the hacker attacks', () => {
+  const a = newGame(777);
+  const b = newGame(777);
+  const dealt = (s, attackFirst) => {
+    const types = [];
+    for (let i = 0; i < 40; i += 1) {
+      if (attackFirst && i % 5 === 0) G.raiseRow(s);
+      const p = makePiece(s);
+      types.push(`${p.type}:${p.bug}`);
+    }
+    return types;
+  };
+  assert.deepEqual(dealt(a, false), dealt(b, true));
+  assert.equal(a.gameSeed, 777);
+});
+
+test('play time adds up while the game runs', () => {
+  const s = newGame(4);
+  tick(s, 16);
+  tick(s, 16);
+  assert.equal(s.ms, 32);
+});

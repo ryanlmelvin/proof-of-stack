@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '2.1.3';
+const RELEASE = '2.2.0';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -40,6 +40,7 @@ const reduceMotion = matchMedia('(prefers-reduced-motion: reduce)');
 let game = null;
 let mode = 'title'; // title | playing | paused | over
 let best = { score: 0, wallet: 1 };
+let shared = null; // A game someone sent by link: { seed, score }.
 try { best = { ...best, ...JSON.parse(store.get('best') || '{}') }; } catch { /* Keep defaults. */ }
 
 // ---------- Layout ----------
@@ -556,9 +557,15 @@ function loadSave() {
   try { return G.restore(raw); } catch { store.del('save'); return null; }
 }
 
-function startGame() {
+function startGame(seed = (Math.random() * 2 ** 31) | 0, target = null) {
   unlockAudio();
-  game = G.newGame((Math.random() * 2 ** 31) | 0);
+  game = G.newGame(seed);
+  game.target = target;
+  if (shared) {
+    // The link has done its job; a reload should not offer it again.
+    shared = null;
+    try { history.replaceState(null, '', location.pathname); } catch { /* Keep the address. */ }
+  }
   fx.pops.length = 0;
   fx.parts.length = 0;
   setMode('playing');
@@ -586,6 +593,7 @@ function gameOver(reason) {
   if (isBest) best.score = game.score;
   best.wallet = Math.max(best.wallet, game.wallet);
   store.set('best', JSON.stringify(best));
+  recordGame();
   mode = 'over';
   setTimeout(() => showOver(reason, isBest), 800);
 }
@@ -625,10 +633,12 @@ function showTitle(saved) {
     <p class="tagline">You forgot the seed phrase for your crypto wallet! Clear rows to remember it while a hacker tries to bury you.</p>
     ${RULES}
     <p class="fine">${controlsHint()}</p>
-    ${bestLine}
+    ${shared ? `<p><b>Someone sent you their game.</b> Same pieces, same words.${shared.score ? ` Score to beat: <b>${shared.score.toLocaleString()}</b>.` : ''}</p>` : bestLine}
     <div class="actions">
-      ${saved ? '<button type="button" class="chip" data-act="new">New game</button><button type="button" class="chip chip-go" data-act="resume" data-primary>Resume</button>'
-    : '<button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button>'}
+      ${saved ? `<button type="button" class="chip" data-act="new">New game</button><button type="button" class="chip${shared ? '' : ' chip-go'}" data-act="resume"${shared ? '' : ' data-primary'}>Resume</button>` : ''}
+      ${shared ? '<button type="button" class="chip chip-go" data-act="shared" data-primary>Play their game</button>' : ''}
+      ${!saved && !shared ? '<button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button>' : ''}
+      ${!saved && shared ? '<button type="button" class="chip" data-act="new">New game</button>' : ''}
     </div>
     <p class="fine">Not financial advice. Barely a game.</p>`);
 }
@@ -650,15 +660,115 @@ function showOver(reason, isBest) {
     <p class="tagline">${sub}</p>
     <p class="big">${game.score.toLocaleString()}</p>
     ${isBest ? '<p><b class="you">New all-time high.</b></p>' : `<p class="fine">All-time high: ${best.score.toLocaleString()}</p>`}
-    <p>Reached wallet ${game.wallet} · ${game.totalWords} words remembered</p>
-    <div class="actions"><button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button></div>`);
+    <p>Reached wallet ${game.wallet} · ${game.totalWords} words remembered · ${clock(game.ms)}</p>
+    ${game.target ? `<p>${game.score > game.target ? '<b class="you">You beat the shared score</b>' : 'Shared score to beat:'} ${game.score > game.target ? 'of ' : ''}${game.target.toLocaleString()}${game.score > game.target ? '.' : ''}</p>` : ''}
+    <div class="actions">
+      <button type="button" class="chip" data-act="share">Share</button>
+      ${game.target && game.gameSeed !== null ? '<button type="button" class="chip" data-act="retry">Retry</button>' : ''}
+      <button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button>
+    </div>`);
 }
 
 overlay.addEventListener('click', (event) => {
   const act = event.target.closest('[data-act]')?.dataset.act;
   if (act === 'new') startGame();
   if (act === 'resume') resumeGame();
+  if (act === 'shared' && shared) startGame(shared.seed, shared.score || null);
+  if (act === 'retry') startGame(game.gameSeed, game.target);
+  if (act === 'share') share(resultText(), event.target.closest('button'));
 });
+
+// ---------- Sharing and stats ----------
+const HOME = new URL('./', location.href);
+HOME.search = '';
+HOME.hash = '';
+
+function clock(ms) {
+  const total = Math.floor((ms || 0) / 1000);
+  return `${Math.floor(total / 60)}:${String(total % 60).padStart(2, '0')}`;
+}
+
+/** A link that deals the same game: g is the seed, s the score to beat. Nothing personal. */
+function gameLink(g) {
+  if (g.gameSeed === null || g.gameSeed === undefined) return HOME.href;
+  return `${HOME.href}?g=${(g.gameSeed >>> 0).toString(36)}&s=${g.score}`;
+}
+
+function readSharedLink() {
+  const params = new URLSearchParams(location.search);
+  const g = params.get('g');
+  if (!g || !/^[0-9a-z]{1,7}$/.test(g)) return null;
+  const seed = parseInt(g, 36);
+  if (!Number.isFinite(seed) || seed > 0xFFFFFFFF) return null;
+  const s = params.get('s');
+  const score = s && /^\d{1,9}$/.test(s) ? Number(s) : 0;
+  return { seed: seed | 0, score };
+}
+
+function resultText() {
+  return [
+    `Proof of Stack: rug pulled at wallet ${game.wallet}`,
+    `${game.score.toLocaleString()} points · ${game.totalWords} words · lasted ${clock(game.ms)}`,
+    `Same game, see if you last longer: ${gameLink(game)}`,
+  ].join('\n');
+}
+
+async function share(text, button) {
+  if (navigator.share) {
+    try { await navigator.share({ text }); return; } catch (error) {
+      if (error?.name === 'AbortError') return;
+    }
+  }
+  let label = 'Copied';
+  try { await navigator.clipboard.writeText(text); } catch { label = 'Could not copy'; }
+  if (!button) return;
+  const original = button.dataset.label || button.textContent;
+  button.dataset.label = original;
+  button.textContent = label;
+  setTimeout(() => { button.textContent = original; }, 1600);
+}
+
+// How long each finished game lasted, in minutes: under 1, 1 to 2, 2 to 4, and so on.
+const TIME_EDGES = [1, 2, 4, 6, 10];
+const TIME_LABELS = ['Under 1m', '1 to 2m', '2 to 4m', '4 to 6m', '6 to 10m', '10m or more'];
+let stats = { games: 0, words: 0, ms: 0, times: TIME_LABELS.map(() => 0) };
+try {
+  const savedStats = JSON.parse(store.get('stats') || 'null');
+  if (savedStats && Array.isArray(savedStats.times) && savedStats.times.length === TIME_LABELS.length) stats = { ...stats, ...savedStats };
+} catch { /* Keep defaults. */ }
+
+function recordGame() {
+  const minutes = (game.ms || 0) / 60000;
+  let bucket = TIME_EDGES.findIndex((edge) => minutes < edge);
+  if (bucket < 0) bucket = TIME_EDGES.length;
+  stats.games += 1;
+  stats.words += game.totalWords;
+  stats.ms += game.ms || 0;
+  stats.times[bucket] += 1;
+  store.set('stats', JSON.stringify(stats));
+}
+
+function statsText() {
+  const most = Math.max(1, ...stats.times);
+  const bars = TIME_LABELS.map((label, i) => `${'█'.repeat(Math.round((stats.times[i] / most) * 10)) || '·'} ${stats.times[i]}  ${label}`);
+  return [
+    `Proof of Stack: ${stats.games} ${stats.games === 1 ? 'game' : 'games'}, ${stats.words.toLocaleString()} words remembered`,
+    `Best ${best.score.toLocaleString()} · furthest wallet ${best.wallet} · ${clock(stats.ms)} played`,
+    'How long I lasted:',
+    ...bars,
+    HOME.href,
+  ].join('\n');
+}
+
+function renderStats() {
+  const box = $('#stats');
+  $('#share-stats-button').hidden = !stats.games;
+  if (!stats.games) { box.innerHTML = '<p class="fine">Finish a game and your numbers show up here.</p>'; return; }
+  const most = Math.max(1, ...stats.times);
+  box.innerHTML = `<p>${stats.games} ${stats.games === 1 ? 'game' : 'games'} · best ${best.score.toLocaleString()} · furthest wallet ${best.wallet} · ${stats.words.toLocaleString()} words</p>
+    <p class="fine">How long your games lasted</p>
+    <ul class="times">${TIME_LABELS.map((label, i) => `<li><span>${label}</span><i style="width:${Math.round((stats.times[i] / most) * 100)}%"></i><b>${stats.times[i]}</b></li>`).join('')}</ul>`;
+}
 
 // ---------- Actions ----------
 function act(name) {
@@ -823,8 +933,10 @@ document.querySelectorAll('[data-theme-choice]').forEach((b) => b.addEventListen
 $('#release-id').textContent = RELEASE;
 $('#menu-button').addEventListener('click', () => {
   pauseGame();
+  renderStats();
   menuDialog.showModal();
 });
+$('#share-stats-button').addEventListener('click', (event) => share(statsText(), event.currentTarget));
 menuDialog.addEventListener('close', () => $('#menu-button').focus({ preventScroll: true }));
 $('#new-game-button').addEventListener('click', () => {
   menuDialog.close();
@@ -899,6 +1011,7 @@ if (saved) {
   renderPhrase();
 }
 pauseButton.disabled = true;
+shared = readSharedLink();
 showTitle(Boolean(saved));
 layout();
 requestAnimationFrame(frame);
