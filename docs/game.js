@@ -79,13 +79,29 @@ export function emptyBoard() {
   return Array.from({ length: ROWS }, () => Array(COLS).fill(null));
 }
 
-export function newGame(seed = Date.now()) {
+export function readSharedLink(search) {
+  const params = new URLSearchParams(search);
+  const g = params.get('g');
+  if (!g || !/^[0-9a-z]{1,7}$/.test(g)) return null;
+  const seed = parseInt(g, 36);
+  if (!Number.isFinite(seed) || seed > 0xFFFFFFFF) return null;
+  const s = params.get('s');
+  const score = s && /^\d{1,9}$/.test(s) ? Number(s) : null;
+  return { seed: seed | 0, score };
+}
+
+// A shared challenge can have a genuine score of zero.
+export function hasSharedScore(score) {
+  return score !== null && score !== undefined;
+}
+
+export function newGame(seed = Date.now(), target = null) {
   const s = {
     schema: SAVE_SCHEMA,
     seed: seed | 0,
     aseed: (seed ^ 0x9E3779B9) | 0,
     gameSeed: seed | 0,
-    target: null,
+    target,
     ms: 0,
     board: emptyBoard(),
     bag: [],

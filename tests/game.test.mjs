@@ -279,3 +279,35 @@ test('play time adds up while the game runs', () => {
   tick(s, 16);
   assert.equal(s.ms, 32);
 });
+
+test('a genuine zero-score shared game keeps its target through replay and saved progress', () => {
+  const original = newGame(777);
+  while (!original.over && original.ms < 240_000) tick(original, 100);
+  assert.equal(original.over, 'rug');
+  assert.equal(original.score, 0);
+  const shared = G.readSharedLink(`?g=${(original.gameSeed >>> 0).toString(36)}&s=${original.score}`);
+  assert.deepEqual(shared, { seed: 777, score: 0 });
+  assert.equal(G.hasSharedScore(shared.score), true);
+  const challenge = newGame(shared.seed, shared.score);
+  assert.equal(challenge.target, 0);
+  const saved = restore(snapshot(challenge));
+  assert.equal(saved.target, 0);
+  assert.equal(G.hasSharedScore(saved.target), true);
+  const retry = newGame(saved.gameSeed, saved.target);
+  assert.equal(retry.target, 0);
+  assert.equal(retry.gameSeed, 777);
+  assert.deepEqual(retry.piece, challenge.piece);
+});
+
+test('missing or invalid shared scores do not create a target, but positive scores still do', () => {
+  for (const query of ['?g=ll', '?g=ll&s=', '?g=ll&s=-1', '?g=ll&s=nope', '?g=ll&s=1.5']) {
+    const shared = G.readSharedLink(query);
+    assert.deepEqual(shared, { seed: 777, score: null });
+    assert.equal(G.hasSharedScore(shared.score), false);
+    assert.equal(newGame(shared.seed, shared.score).target, null);
+  }
+  assert.deepEqual(G.readSharedLink('?g=ll&s=123'), { seed: 777, score: 123 });
+  assert.equal(G.hasSharedScore(123), true);
+  assert.equal(G.hasSharedScore(newGame(777).target), false);
+  assert.equal(G.readSharedLink('?g=not-a-seed&s=0'), null);
+});

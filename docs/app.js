@@ -2,7 +2,7 @@ import * as G from './game.js';
 import { sfx, unlockAudio, setMuted, isMuted, setMusic } from './audio.js';
 import { setupUpdates } from './sw-register.js';
 
-const RELEASE = '2.2.0';
+const RELEASE = '2.2.1';
 const KEY = `proof-of-stack:${new URL('./', document.baseURI).pathname}:`;
 const store = {
   get(k) { try { return localStorage.getItem(KEY + k); } catch { return null; } },
@@ -559,8 +559,7 @@ function loadSave() {
 
 function startGame(seed = (Math.random() * 2 ** 31) | 0, target = null) {
   unlockAudio();
-  game = G.newGame(seed);
-  game.target = target;
+  game = G.newGame(seed, target);
   if (shared) {
     // The link has done its job; a reload should not offer it again.
     shared = null;
@@ -633,7 +632,7 @@ function showTitle(saved) {
     <p class="tagline">You forgot the seed phrase for your crypto wallet! Clear rows to remember it while a hacker tries to bury you.</p>
     ${RULES}
     <p class="fine">${controlsHint()}</p>
-    ${shared ? `<p><b>Someone sent you their game.</b> Same pieces, same words.${shared.score ? ` Score to beat: <b>${shared.score.toLocaleString()}</b>.` : ''}</p>` : bestLine}
+    ${shared ? `<p><b>Someone sent you their game.</b> Same pieces, same words.${G.hasSharedScore(shared.score) ? ` Score to beat: <b>${shared.score.toLocaleString()}</b>.` : ''}</p>` : bestLine}
     <div class="actions">
       ${saved ? `<button type="button" class="chip" data-act="new">New game</button><button type="button" class="chip${shared ? '' : ' chip-go'}" data-act="resume"${shared ? '' : ' data-primary'}>Resume</button>` : ''}
       ${shared ? '<button type="button" class="chip chip-go" data-act="shared" data-primary>Play their game</button>' : ''}
@@ -661,10 +660,10 @@ function showOver(reason, isBest) {
     <p class="big">${game.score.toLocaleString()}</p>
     ${isBest ? '<p><b class="you">New all-time high.</b></p>' : `<p class="fine">All-time high: ${best.score.toLocaleString()}</p>`}
     <p>Reached wallet ${game.wallet} · ${game.totalWords} words remembered · ${clock(game.ms)}</p>
-    ${game.target ? `<p>${game.score > game.target ? '<b class="you">You beat the shared score</b>' : 'Shared score to beat:'} ${game.score > game.target ? 'of ' : ''}${game.target.toLocaleString()}${game.score > game.target ? '.' : ''}</p>` : ''}
+    ${G.hasSharedScore(game.target) ? `<p>${game.score > game.target ? '<b class="you">You beat the shared score</b>' : 'Shared score to beat:'} ${game.score > game.target ? 'of ' : ''}${game.target.toLocaleString()}${game.score > game.target ? '.' : ''}</p>` : ''}
     <div class="actions">
       <button type="button" class="chip" data-act="share">Share</button>
-      ${game.target && game.gameSeed !== null ? '<button type="button" class="chip" data-act="retry">Retry</button>' : ''}
+      ${G.hasSharedScore(game.target) && game.gameSeed !== null ? '<button type="button" class="chip" data-act="retry">Retry</button>' : ''}
       <button type="button" class="chip chip-go" data-act="new" data-primary>Mint new wallet</button>
     </div>`);
 }
@@ -673,7 +672,7 @@ overlay.addEventListener('click', (event) => {
   const act = event.target.closest('[data-act]')?.dataset.act;
   if (act === 'new') startGame();
   if (act === 'resume') resumeGame();
-  if (act === 'shared' && shared) startGame(shared.seed, shared.score || null);
+  if (act === 'shared' && shared) startGame(shared.seed, shared.score);
   if (act === 'retry') startGame(game.gameSeed, game.target);
   if (act === 'share') share(resultText(), event.target.closest('button'));
 });
@@ -692,17 +691,6 @@ function clock(ms) {
 function gameLink(g) {
   if (g.gameSeed === null || g.gameSeed === undefined) return HOME.href;
   return `${HOME.href}?g=${(g.gameSeed >>> 0).toString(36)}&s=${g.score}`;
-}
-
-function readSharedLink() {
-  const params = new URLSearchParams(location.search);
-  const g = params.get('g');
-  if (!g || !/^[0-9a-z]{1,7}$/.test(g)) return null;
-  const seed = parseInt(g, 36);
-  if (!Number.isFinite(seed) || seed > 0xFFFFFFFF) return null;
-  const s = params.get('s');
-  const score = s && /^\d{1,9}$/.test(s) ? Number(s) : 0;
-  return { seed: seed | 0, score };
 }
 
 function resultText() {
@@ -1011,7 +999,7 @@ if (saved) {
   renderPhrase();
 }
 pauseButton.disabled = true;
-shared = readSharedLink();
+shared = G.readSharedLink(location.search);
 showTitle(Boolean(saved));
 layout();
 requestAnimationFrame(frame);
